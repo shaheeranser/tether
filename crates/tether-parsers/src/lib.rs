@@ -6,6 +6,7 @@ pub mod codex;
 pub mod command_code;
 pub mod error;
 pub mod jsonl;
+pub mod opencode;
 pub mod timestamp;
 
 use std::collections::BTreeMap;
