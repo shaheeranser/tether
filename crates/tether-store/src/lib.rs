@@ -2,6 +2,7 @@
 
 pub mod error;
 pub mod ingest;
+pub mod query;
 mod schema;
 
 use std::path::{Path, PathBuf};
@@ -10,6 +11,10 @@ use rusqlite::Connection;
 
 pub use error::StoreError;
 pub use ingest::{IngestCursor, IngestSummary};
+pub use query::{
+    BranchLineage, DEFAULT_GET_TURNS_LIMIT, DEFAULT_SEARCH_LIMIT, MAX_GET_TURNS_LIMIT,
+    MAX_SEARCH_LIMIT, SearchQuery, sanitize_fts_query,
+};
 
 /// Embedded SQLite store handle owning a configured WAL/FTS5 connection.
 pub struct Store {
