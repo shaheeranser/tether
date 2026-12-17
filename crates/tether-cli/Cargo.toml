@@ -8,5 +8,12 @@ license.workspace = true
 name = "tether"
 path = "src/main.rs"
 
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tether-core.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
 [lints]
 workspace = true
