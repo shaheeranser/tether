@@ -5,6 +5,7 @@ pub mod ingest;
 pub mod leases;
 pub mod query;
 mod schema;
+pub mod snapshot;
 
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,10 @@ pub use ingest::{IngestCursor, IngestSummary};
 pub use query::{
     BranchLineage, DEFAULT_GET_TURNS_LIMIT, DEFAULT_SEARCH_LIMIT, MAX_GET_TURNS_LIMIT,
     MAX_SEARCH_LIMIT, SearchQuery, sanitize_fts_query,
+};
+pub use snapshot::{
+    DEFAULT_RECENT_TURNS_LIMIT, DEFAULT_SESSIONS_LIMIT, HeadSnapshotQuery, MAX_RECENT_TURNS_LIMIT,
+    MAX_SESSIONS_LIMIT,
 };
 
 /// Embedded SQLite store handle owning a configured WAL/FTS5 connection.
