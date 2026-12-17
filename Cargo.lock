@@ -368,6 +368,10 @@ dependencies = [
 [[package]]
 name = "tether-daemon"
 version = "0.1.0"
+dependencies = [
+ "tether-core",
+ "thiserror",
+]
 
 [[package]]
 name = "tether-parsers"
