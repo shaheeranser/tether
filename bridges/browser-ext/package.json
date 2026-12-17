@@ -1,0 +1,10 @@
+{
+  "name": "tether-browser-ext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Manifest V3 WebExtension bridging ChatGPT, Claude, and Gemini Web chats to local tetherd POST /ingest",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
