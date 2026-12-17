@@ -157,6 +157,27 @@ pub fn discover_default_watch_roots(home: &Path) -> Vec<WatchRootConfig> {
     roots
 }
 
+/// Renders a `systemd --user` unit file template for supervising `tetherd` (`OD-07`).
+pub fn render_systemd_user_unit(binary_path: &Path) -> String {
+    format!(
+        "[Unit]\n\
+         Description=Tether local context engine daemon\n\
+         After=default.target\n\
+         \n\
+         [Service]\n\
+         Type=simple\n\
+         ExecStart={}\n\
+         Restart=on-failure\n\
+         RestartSec=2\n\
+         StandardOutput=journal\n\
+         StandardError=journal\n\
+         \n\
+         [Install]\n\
+         WantedBy=default.target\n",
+        binary_path.display()
+    )
+}
+
 /// Loads an existing bearer token from `path` or generates a new 256-bit hex token with mode `0600`.
 pub fn load_or_create_ingest_token(path: &Path) -> io::Result<String> {
     match fs::read_to_string(path) {
@@ -263,5 +284,13 @@ mod tests {
         assert!(!roots.is_empty());
         assert!(roots.iter().any(|r| r.surface_id == "claude-code"
             && r.root == Path::new("/sandbox/user/.claude/projects")));
+    }
+
+    #[test]
+    fn render_systemd_user_unit_includes_exec_start_and_restart_policy() {
+        let unit = render_systemd_user_unit(Path::new("/usr/local/bin/tetherd"));
+        assert!(unit.contains("ExecStart=/usr/local/bin/tetherd"));
+        assert!(unit.contains("Restart=on-failure"));
+        assert!(unit.contains("WantedBy=default.target"));
     }
 }
