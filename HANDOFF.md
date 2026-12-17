@@ -4,7 +4,8 @@
 
 **Phase 0 (Reference Repository Audit)**, **Phase 1 (Specs, Steering Docs,
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
-(`OD-01`..`OD-07`)**, and **Milestone 0 (`00-scaffolding`)** are complete.
+(`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, and **Milestone 1
+(`01-store`)** are complete.
 
 Committed artifacts:
 - `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
@@ -21,26 +22,29 @@ Committed artifacts:
   `.github/workflows/ci.yml` — verification and hygiene gates.
 - `fixtures/transcripts/` — minimal sanitized transcripts matching verified
   local harness schemas.
-- `Cargo.toml`, `Cargo.lock`, and `crates/` — 6-crate Rust 2024 workspace with
-  `tether-core` (`model`, `protocol`, `mcp`, `error`) and 5 compiling crate
-  stubs passing `./scripts/check` with zero warnings.
+- `Cargo.toml`, `Cargo.lock`, and `crates/tether-core` — 6-crate Rust 2024
+  workspace with pure domain IR, UDS NDJSON RPC frames, and read-only MCP
+  schemas (7 unit tests).
+- `crates/tether-store` — bundled SQLite WAL/FTS5 storage engine (`schema`,
+  `ingest`, `query`, `leases`, `snapshot`, `error`) enforcing `OD-03` Option 1
+  global DB topology, idempotent cursor/turn ingestion, FTS5 query
+  sanitization, branch-lineage filtering, and sibling worktree collision
+  detection (9 offline tempdir tests).
 
 ## Next task
 
-Begin **Milestone 1 (`01-store`)** with **M01-T01** in
-[`specs/01-store/tasks.md`](specs/01-store/tasks.md) (implementing
-`crates/tether-store` against `OD-03` Option 1: single global SQLite database).
-See [`specs/roadmap.md`](specs/roadmap.md) for parallel workstreams (`01-store`,
-`02-parsers`, `03-compiler`).
+Begin **Milestone 2 (`02-parsers`)** with **M02-T01** in
+[`specs/02-parsers/tasks.md`](specs/02-parsers/tasks.md) (or in parallel with
+**Milestone 3 (`03-compiler`)** per [`specs/roadmap.md`](specs/roadmap.md)).
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
    [`specs/open-decisions.md`](specs/open-decisions.md), and
-   `specs/01-store/{requirements,design,tasks}.md`.
+   `specs/02-parsers/{requirements,design,tasks}.md`.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Implement `M01-T01` through `M01-T06` in `crates/tether-store/` and verify
-   with `./scripts/check`.
+3. Implement `M02-T01` through the `tether-parsers` checklist and verify with
+   `./scripts/check`.
 
 ## Local-only register
 
