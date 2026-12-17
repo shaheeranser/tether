@@ -6,8 +6,8 @@
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
 (`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, **Milestone 1
 (`01-store`)**, **Milestone 2 (`02-parsers`)**, **Milestone 3
-(`03-compiler`)**, **Milestone 4 (`04-daemon`)**, and **Milestone 5
-(`05-cli-and-mcp`)** are complete.
+(`03-compiler`)**, **Milestone 4 (`04-daemon`)**, **Milestone 5
+(`05-cli-and-mcp`)**, and **Milestone 6 (`06-bridges`)** are complete.
 
 Committed artifacts:
 - `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
@@ -63,19 +63,23 @@ Committed artifacts:
   disk fallback (`OD-07`), stderr-only `tracing`, and `rmcp` + `schemars`
   stdio server exposing exclusively `tether_search` and `tether_get_turns`
   (19 unit tests + 1 end-to-end `tetherd` + `tether` CLI + MCP smoke test).
+- `bridges/browser-ext/` — Manifest V3 WebExtension (Chromium + Firefox) with
+  strict `chatgpt.com`, `claude.ai`, `gemini.google.com`, and `http://127.0.0.1/*`
+  permissions (`M06-R4`), localhost-only `GET /health` + bearer-authenticated
+  `POST /ingest` client (`OD-06`), popup status/token/per-conversation pause UI,
+  passive DOM adapters (`chatgpt-web`, `claude-web`, `gemini-web`) + debounced
+  capture loop, and 10 offline `node --test` fixture tests wired into
+  `scripts/check`.
 
 ## Next task
 
-Core Rust milestones `M00`–`M05` are complete. Next optional milestone is
-**Milestone 6 (`06-bridges`)** (deferred WebExtension for ChatGPT/Claude/Gemini
-Web -> `POST /ingest`) in
-[`specs/06-bridges/tasks.md`](specs/06-bridges/tasks.md).
+All planned milestones `M00`–`M06` are complete.
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
    [`specs/open-decisions.md`](specs/open-decisions.md), and
-   `specs/06-bridges/{requirements,design,tasks}.md` when starting `M06`.
+   [`specs/roadmap.md`](specs/roadmap.md).
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
 3. Run `./scripts/check` to verify the workspace gate stays green.
 
