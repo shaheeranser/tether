@@ -5,7 +5,8 @@
 **Phase 0 (Reference Repository Audit)**, **Phase 1 (Specs, Steering Docs,
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
 (`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, **Milestone 1
-(`01-store`)**, and **Milestone 2 (`02-parsers`)** are complete.
+(`01-store`)**, **Milestone 2 (`02-parsers`)**, and **Milestone 3
+(`03-compiler`)** are complete.
 
 Committed artifacts:
 - `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
@@ -37,19 +38,25 @@ Committed artifacts:
   `OD-05`, zero `rusqlite`), `copilot-cli` (`workspace.yaml` +
   `checkpoints/index.md` per `OD-02`), and `http-ingest` boundary validation
   (18 offline fixture & edge-case tests).
+- `crates/tether-compiler` — pure deterministic `.tether/HEAD.md` renderer
+  (`budget`, `sections`, `projections`) with UTF-8-safe priority-bounded
+  truncation, sibling worktree collision warnings, error-first execution tail,
+  always-on rule frontmatter projections (`Antigravity`, `Cursor`, `Kiro`,
+  `Copilot`, `Plain`), and golden snapshot/determinism tests (10 offline unit
+  & golden tests).
 
 ## Next task
 
-Begin **Milestone 3 (`03-compiler`)** with **M03-T01** in
-[`specs/03-compiler/tasks.md`](specs/03-compiler/tasks.md).
+Begin **Milestone 4 (`04-daemon`)** with **M04-T01** in
+[`specs/04-daemon/tasks.md`](specs/04-daemon/tasks.md).
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
    [`specs/open-decisions.md`](specs/open-decisions.md), and
-   `specs/03-compiler/{requirements,design,tasks}.md`.
+   `specs/04-daemon/{requirements,design,tasks}.md`.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Implement `M03-T01` through the `tether-compiler` checklist and verify with
+3. Implement `M04-T01` through the `tether-daemon` checklist and verify with
    `./scripts/check`.
 
 ## Local-only register

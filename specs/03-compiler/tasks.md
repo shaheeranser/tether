@@ -1,15 +1,15 @@
 # M03 Tasks — `tether-compiler`
 
-- [ ] **M03-T01** (`M03-R2`, `M03-R6`): Implement `budget.rs` UTF-8-safe
+- [x] **M03-T01** (`M03-R2`, `M03-R6`): Implement `budget.rs` UTF-8-safe
   character truncation and priority budget allocator with edge-case tests
   (Unicode, tiny budgets, zero budget).
-- [ ] **M03-T02** (`M03-R1`, `M03-R3`, `M03-R4`): Implement `sections.rs` and
+- [x] **M03-T02** (`M03-R1`, `M03-R3`, `M03-R4`): Implement `sections.rs` and
   `compile_head` formatting workspace state, sibling collisions, error-first
   execution tail, and 1-line-per-session catalog.
-- [ ] **M03-T03** (`M03-R5`): Implement `projections.rs` frontmatter wrappers
+- [x] **M03-T03** (`M03-R5`): Implement `projections.rs` frontmatter wrappers
   for Antigravity, Cursor, Kiro, and Copilot always-on rule files.
-- [ ] **M03-T04** (`M03-R1`, `M03-R2`): Add golden snapshot tests (normal,
+- [x] **M03-T04** (`M03-R1`, `M03-R2`): Add golden snapshot tests (normal,
   collision-warning, failing-tool-trace, over-budget truncation) and verify
   byte-for-byte determinism.
-- [ ] **M03-T05** (`M03-R6`): Run `./scripts/check` and confirm boundary and
+- [x] **M03-T05** (`M03-R6`): Run `./scripts/check` and confirm boundary and
   unit tests pass.

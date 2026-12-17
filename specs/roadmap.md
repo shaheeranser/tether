@@ -16,7 +16,7 @@ Each milestone directory contains:
 | [`00-scaffolding`](00-scaffolding/design.md) | 6-crate Cargo workspace, `tether-core` IR, UDS NDJSON protocol, MCP schemas, green `./scripts/check` | Phase 1 specs | None | Done |
 | [`01-store`](01-store/design.md) | `tether-store`: SQLite WAL/FTS5, idempotent cursors, branch-lineage visibility, worktree `branch_leases` | `00-scaffolding` | `OD-03` | Done |
 | [`02-parsers`](02-parsers/design.md) | `tether-parsers`: `HarnessIngestAdapter` registry + stateless parsers for verified local harnesses | `00-scaffolding` | `OD-02`, `OD-04`, `OD-05` | Done |
-| [`03-compiler`](03-compiler/design.md) | `tether-compiler`: pure deterministic 700–1,000 token `.tether/HEAD.md` renderer + golden tests | `00-scaffolding` | None | Planned |
+| [`03-compiler`](03-compiler/design.md) | `tether-compiler`: pure deterministic 700–1,000 token `.tether/HEAD.md` renderer + golden tests | `00-scaffolding` | None | Done |
 | [`04-daemon`](04-daemon/design.md) | `tether-daemon` (`tetherd`): `tokio`, `notify` watchers, debounced atomic writes, UDS RPC, `axum` `/ingest` | `01-store`, `02-parsers`, `03-compiler` | `OD-01`, `OD-06`, `OD-07` | Planned |
 | [`05-cli-and-mcp`](05-cli-and-mcp/design.md) | `tether-cli` (`tether`): `init`/`link`/`head`/`status`, `HarnessInjectAdapter` registry, `tether mcp` stdio shim | `00-scaffolding`, `04-daemon` | `OD-02`, `OD-07` | Planned |
 | [`06-bridges`](06-bridges/design.md) | `bridges/browser-ext/`: deferred WebExtension for ChatGPT/Claude/Gemini Web -> `POST /ingest` | `04-daemon` | `OD-01`, `OD-06` | Deferred |
