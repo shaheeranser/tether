@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tether-core",
+    "crates/tether-parsers",
+    "crates/tether-store",
+    "crates/tether-compiler",
+    "crates/tether-daemon",
+    "crates/tether-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
