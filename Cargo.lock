@@ -369,8 +369,14 @@ dependencies = [
 name = "tether-daemon"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+ "tether-compiler",
  "tether-core",
+ "tether-parsers",
+ "tether-store",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
