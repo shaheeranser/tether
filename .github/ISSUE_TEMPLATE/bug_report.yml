@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a bug in Tether CLI, daemon, parser, or store
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: input
+    id: harness
+    attributes:
+      label: Harness / surface (if applicable)
+      placeholder: e.g. claude-code, codex, opencode, antigravity
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Commands run and sanitized sample input (never paste secrets or private transcripts).
+    validations:
+      required: true

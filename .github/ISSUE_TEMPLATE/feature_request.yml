@@ -1,0 +1,18 @@
+name: Feature or harness adapter request
+description: Propose a capability improvement or new harness adapter
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What workflow gap does this solve while respecting Tether's invariants?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Harness details or proposed design
+      description: Include verified local log paths, hook events, rule paths, or MCP config paths if proposing a harness adapter.
+    validations:
+      required: true
