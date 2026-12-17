@@ -12,6 +12,7 @@ use tether_cli::commands::head::{HeadFormat, run_head};
 use tether_cli::commands::init::{InitOptions, render_init, run_init};
 use tether_cli::commands::link::run_link;
 use tether_cli::commands::status::{render_status, run_status};
+use tether_cli::mcp::TetherMcpServer;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
@@ -70,6 +71,8 @@ enum Commands {
     },
     /// Show `tetherd` health, indexed counts, active branch, and detected harness adapters.
     Status,
+    /// Run the read-only stdio MCP server (`tether_search`, `tether_get_turns`).
+    Mcp,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -186,6 +189,15 @@ fn run(cli: Cli) -> Result<(), CommandError> {
         Commands::Status => {
             let report = run_status(&client, &cwd, home.as_deref())?;
             stdout.write_all(render_status(&report).as_bytes())?;
+        }
+        Commands::Mcp => {
+            // Drop stdout lock before handing stdio over to the MCP JSON-RPC transport.
+            drop(stdout);
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            runtime.block_on(TetherMcpServer::new(client).serve_stdio())?;
+            return Ok(());
         }
     }
     stdout.flush()?;

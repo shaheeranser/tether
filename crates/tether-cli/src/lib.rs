@@ -3,4 +3,5 @@
 pub mod adapters;
 pub mod client;
 pub mod commands;
+pub mod mcp;
 pub mod repo;

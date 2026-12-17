@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use crate::adapters::AdapterError;
 use crate::client::ClientError;
+use crate::mcp::McpServerError;
 use crate::repo::RepoError;
 
 /// Shared error type returned by `tether` CLI subcommand handlers.
@@ -23,6 +24,8 @@ pub enum CommandError {
     Adapter(#[from] AdapterError),
     #[error("{0}")]
     Client(#[from] ClientError),
+    #[error("{0}")]
+    Mcp(#[from] McpServerError),
     #[error("I/O error: {0}")]
     Io(#[from] io::Error),
     #[error("JSON serialization error: {0}")]
