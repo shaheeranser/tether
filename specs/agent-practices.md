@@ -24,17 +24,16 @@ untracked files.
    and `git log --oneline -10`.
 2. **Scope:** Name the authorized milestone and task IDs before editing files.
    Work strictly within that scope.
-3. **Implement:** Make the smallest coherent change that satisfies the spec.
-   Do not pre-build hypothetical future milestones or add unrequested
-   abstractions. For bug fixes and new parser/store behavior, write and run the
-   test first.
-4. **Verify:** Run `./scripts/check` locally before considering any change
-   done. Record exact commands and outcomes; never claim an unverified result.
-5. **Sync docs:** Update affected specs and tick/annotate every touched task in
-   `tasks.md` (with a dated note if adding tasks). Update `HANDOFF.md` if the
-   active milestone or next task changed.
-6. **Commit:** Stage deliberately, review `git diff --cached`, and create a
-   small, single-concern commit. Leave the build green at every commit.
+3. **Per-task loop (repeat for each `Mxx-Tnn`):**
+   - Implement the smallest coherent change for **one** task/module. Do not
+     pre-build future milestones or add unrequested abstractions. For bug fixes
+     and new parser/store behavior, write and run the test first.
+   - Verify with `./scripts/check` and record exact commands/outcomes.
+   - Stage deliberately, review `git diff --cached`, and create **one atomic
+     commit** for that task before starting the next task.
+4. **Sync docs (separate commit):** After all targeted tasks are committed,
+   update affected specs (`tasks.md`, `roadmap.md`) and `HANDOFF.md` in a
+   dedicated `docs(handoff):` commit. Leave the build green.
 
 ## 3. The evidence rule
 
@@ -54,11 +53,18 @@ milestone's `design.md`.
 - Resolving an `OD-xx` is an owner act; when decided, record the decision,
   date, and rationale inline in the spec.
 
-## 5. Commits and PR discipline
+## 5. Atomic commits and PR discipline
 
+An **atomic commit** is the smallest self-contained change that addresses one
+concern (`Mxx-Tnn` task, module, or test suite), passes `./scripts/check` on its
+own, and can be reviewed, reverted, or `git bisect`ed independently.
+
+- **Commit per task, never per milestone:** Finish `Mxx-T01` -> `./scripts/check`
+  -> commit, then start `Mxx-T02`. Do not bundle multiple new source modules,
+  separate integration test suites, or `HANDOFF.md` updates into one commit.
+  Enforced by `scripts/hooks/pre-commit`.
 - Conventional, human-readable subjects:
   `feat(scope):`, `fix(scope):`, `docs:`, `test:`, `chore:`, `refactor:`, `ci:`.
-- Single-layer / single-concern commits; build and tests green at every commit.
 - **No `Co-authored-by:` trailers** for agents or tooling. Commits reflect the
   humans responsible. Enforced by `scripts/hooks/commit-msg`.
 - Preserve history: amending, rebasing, force-pushing, or pushing to remotes

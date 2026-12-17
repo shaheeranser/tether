@@ -21,5 +21,8 @@ the authoritative project rules.
    owner.
 6. **Evidence rule:** Cite a command, file path, or URL for factual claims
    about harnesses, schemas, or performance; otherwise mark them unverified.
-7. **Commit hygiene:** Use conventional labelled commits without
+7. **Atomic per-task commits:** Commit after **each** completed `Mxx-Tnn` task
+   before starting the next one. Never batch a full milestone, multiple new
+   source modules, or `HANDOFF.md` updates into one commit. Every commit must
+   pass `./scripts/check`, use a conventional subject, and contain zero
    `Co-authored-by:` agent trailers.

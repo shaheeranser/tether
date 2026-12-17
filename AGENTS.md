@@ -15,18 +15,21 @@ Start with [`HANDOFF.md`](HANDOFF.md).
 
 ## Session protocol
 
-1. **On session start:** read `HANDOFF.md` -> `specs/architecture.md` ->
+1. **Start:** Read `HANDOFF.md` -> `specs/architecture.md` ->
    `specs/open-decisions.md` -> active milestone's `design.md`,
    `requirements.md`, and `tasks.md`. Check `git status --short --branch` and
    `git log --oneline -10`.
-2. **During work:** respect the 6-crate one-way DAG, follow the evidence rule
-   (cite a command, file path, or URL; mark unverified claims explicitly), and
-   make the smallest coherent change within authorized scope.
-3. **Open decisions are never silently resolved.** If a task depends on an open
+2. **Work one task at a time (`Mxx-Tnn` loop):**
+   - Implement **one** task/module within authorized scope.
+   - Respect the 6-crate one-way DAG and the evidence rule (cite a command, file
+     path, or URL; mark unverified claims explicitly).
+   - Run `./scripts/check` and **commit that task immediately** before starting
+     the next task.
+3. **Never resolve open decisions silently:** If a task depends on an open
    `OD-xx` in `specs/open-decisions.md` or a milestone `design.md`, surface it
-   and leave it open until the owner decides.
-4. **On session end:** run `./scripts/check`, update touched specs/checklists,
-   and leave the build green.
+   and stop on that task until the owner decides.
+4. **End:** Update touched specs (`tasks.md`, `roadmap.md`) and `HANDOFF.md` in
+   a separate `docs(handoff):` commit. Leave `./scripts/check` green.
 
 ## Non-negotiable invariants
 
@@ -53,8 +56,15 @@ Activate the repo git hooks once per clone:
 git config core.hooksPath scripts/hooks
 ```
 
-## Commit hygiene
+## Commit hygiene (enforced by `scripts/hooks/`)
 
-Small, single-concern labelled commits (`feat(scope):`, `fix(scope):`, `docs:`,
-`test:`, `chore:`, `refactor:`, `ci:`). Build green at every commit. **No
-`Co-authored-by:` trailers** for agents or tooling.
+- **One atomic commit per `Mxx-Tnn` task.** Commit each completed module/task
+  before starting the next one. Never batch an entire milestone or multiple new
+  modules into one commit.
+- **Separate code from handoff docs.** Put `HANDOFF.md`, `specs/*/tasks.md`, and
+  `specs/roadmap.md` updates in their own `docs(handoff):` commit.
+- **Green at every commit.** Every commit must compile, format, lint, and pass
+  `./scripts/check` on its own so it can be reverted or bisected independently.
+- **Conventional subjects, no agent trailers.** Use `feat(scope):`,
+  `fix(scope):`, `docs:`, `test:`, `chore:`, `refactor:`, `ci:`. **No
+  `Co-authored-by:` trailers** for agents or tooling.
