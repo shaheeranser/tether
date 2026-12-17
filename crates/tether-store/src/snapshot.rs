@@ -15,6 +15,14 @@ pub const DEFAULT_SESSIONS_LIMIT: usize = 20;
 pub const MAX_SESSIONS_LIMIT: usize = 100;
 const FALLBACK_TITLE_MAX_CHARS: usize = 80;
 
+/// Aggregate row counts returned for `status` RPC diagnostics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StoreCounts {
+    pub projects: u64,
+    pub sessions: u64,
+    pub turns: u64,
+}
+
 /// Request parameters for assembling a deterministic `HeadSnapshot`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeadSnapshotQuery {
@@ -26,6 +34,43 @@ pub struct HeadSnapshotQuery {
 }
 
 impl Store {
+    /// Returns aggregate counts of stored projects, sessions, and turns.
+    pub fn counts(&self) -> Result<StoreCounts, StoreError> {
+        let projects = count_table(self.conn(), "projects")?;
+        let sessions = count_table(self.conn(), "sessions")?;
+        let turns = count_table(self.conn(), "turns")?;
+        Ok(StoreCounts {
+            projects,
+            sessions,
+            turns,
+        })
+    }
+
+    /// Looks up a registered project by its canonical `git_common_dir` path.
+    pub fn find_project_by_git_common_dir(
+        &self,
+        git_common_dir: &str,
+    ) -> Result<Option<Project>, StoreError> {
+        self.conn()
+            .query_row(
+                "SELECT id, name, git_common_dir, default_branch, created_at
+                 FROM projects
+                 WHERE git_common_dir = ?1",
+                params![git_common_dir],
+                |row| {
+                    Ok(Project {
+                        project_id: row.get(0)?,
+                        name: row.get(1)?,
+                        repo_root: row.get(2)?,
+                        default_branch: row.get(3)?,
+                        created_at: row.get(4)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(StoreError::from_sqlite)
+    }
+
     /// Assembles a deterministic `HeadSnapshot` filtered by branch-lineage visibility.
     pub fn load_head_snapshot(&self, req: &HeadSnapshotQuery) -> Result<HeadSnapshot, StoreError> {
         let project = match &req.lineage.project_id {
@@ -170,6 +215,24 @@ impl Store {
         }
         Ok(summaries)
     }
+}
+
+fn count_table(conn: &rusqlite::Connection, table: &str) -> Result<u64, StoreError> {
+    let sql = match table {
+        "projects" => "SELECT COUNT(*) FROM projects",
+        "sessions" => "SELECT COUNT(*) FROM sessions",
+        "turns" => "SELECT COUNT(*) FROM turns",
+        other => {
+            return Err(StoreError::InvalidData(format!(
+                "unsupported count table: {other}"
+            )));
+        }
+    };
+    let count: i64 = conn
+        .query_row(sql, [], |row| row.get(0))
+        .map_err(StoreError::from_sqlite)?;
+    u64::try_from(count)
+        .map_err(|_| StoreError::InvalidData(format!("negative row count in {table}: {count}")))
 }
 
 fn resolve_session_title(title: Option<&str>, first_user_prompt: Option<&str>) -> String {
@@ -334,7 +397,7 @@ mod tests {
         let second = store.load_head_snapshot(&query)?;
         assert_eq!(first, second);
 
-        assert_eq!(first.project, Some(project));
+        assert_eq!(first.project.as_ref(), Some(&project));
         assert_eq!(first.sibling_collisions.len(), 1);
         assert_eq!(first.sibling_collisions[0].branch, "feat/parsers");
 
@@ -352,6 +415,24 @@ mod tests {
             .collect();
         assert_eq!(catalog_ids, vec!["sess-cur", "sess-web"]);
         assert_eq!(first.sessions[1].title, "Design branch lineage filtering");
+
+        let counts = store.counts()?;
+        assert_eq!(
+            counts,
+            StoreCounts {
+                projects: 1,
+                sessions: 3,
+                turns: 3,
+            }
+        );
+        assert_eq!(
+            store.find_project_by_git_common_dir("/workspace/tether/.git")?,
+            Some(project)
+        );
+        assert_eq!(
+            store.find_project_by_git_common_dir("/workspace/missing/.git")?,
+            None
+        );
         Ok(())
     }
 }

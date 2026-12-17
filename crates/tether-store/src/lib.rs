@@ -19,7 +19,7 @@ pub use query::{
 };
 pub use snapshot::{
     DEFAULT_RECENT_TURNS_LIMIT, DEFAULT_SESSIONS_LIMIT, HeadSnapshotQuery, MAX_RECENT_TURNS_LIMIT,
-    MAX_SESSIONS_LIMIT,
+    MAX_SESSIONS_LIMIT, StoreCounts,
 };
 
 /// Embedded SQLite store handle owning a configured WAL/FTS5 connection.
