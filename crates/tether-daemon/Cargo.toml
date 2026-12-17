@@ -16,6 +16,7 @@ tether-core.workspace = true
 tether-parsers.workspace = true
 tether-store.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 
 [lints]
