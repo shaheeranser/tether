@@ -1,6 +1,7 @@
 //! Thin CLI subcommand handlers (`init`, `link`, `head`, `status`).
 
 pub mod head;
+pub mod link;
 
 use std::io;
 use std::path::PathBuf;
