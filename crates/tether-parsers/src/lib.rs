@@ -1,5 +1,6 @@
 //! Stateless transcript and export converters producing `tether-core` turns.
 
+pub mod antigravity;
 pub mod claude_code;
 pub mod codex;
 pub mod command_code;
