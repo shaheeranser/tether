@@ -6,3 +6,4 @@ pub mod git;
 pub mod http;
 pub mod pipeline;
 pub mod uds;
+pub mod watcher;
