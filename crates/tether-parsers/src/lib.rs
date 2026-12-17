@@ -2,6 +2,7 @@
 
 pub mod claude_code;
 pub mod codex;
+pub mod command_code;
 pub mod error;
 pub mod jsonl;
 pub mod timestamp;
