@@ -96,10 +96,12 @@ integration gaps to close before v1.0:
 
 ## Next task / planned workstreams
 
-Choose with the owner which workstream to execute first (recommended order):
+Execute all three workstreams in sequence (atomic per-task commits, green
+`./scripts/check` at every commit):
 1. **L1 Automated Rust E2E + P0/P1 fixes (TDD):** Add multi-harness Rust E2E
-   tests reproducing the P0 bugs above, fix P0/P1 integration gaps one atomic
-   commit at a time, and add `scripts/bench` for §8 budgets.
+   tests reproducing the P0 bugs above, fix all P0 and P1 integration gaps one
+   atomic commit at a time, and add `scripts/bench` for `specs/architecture.md`
+   §8 budgets.
 2. **L2 Automated UI/Extension/Desktop E2E (Mozark AI Optics Framework):**
    Scaffold `tests/e2e-optics/` using `optics-framework` (Playwright driver +
    local mock chat server + live `tetherd` for deterministic CI; `optics mcp`
@@ -117,8 +119,8 @@ Choose with the owner which workstream to execute first (recommended order):
    `PROJECT_REPORT.md` for the full audit, implemented design, and user flows.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
 3. Run `./scripts/check` to confirm the workspace gate is green.
-4. Confirm with the owner whether to start with **L1 Rust E2E + P0 fixes**,
-   **L2 Optics E2E scaffolding**, or **L3 Agent Canary runner**.
+4. Start immediately with **L1 (Rust E2E + P0/P1 fixes)**, then proceed through
+   **L2 (Optics Framework E2E)** and **L3 (Agent Canary runner)**.
 
 ## Local-only register
 
