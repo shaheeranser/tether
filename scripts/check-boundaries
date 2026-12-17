@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Enforces the 6-crate one-way DAG (specs/architecture.md §2) and bans
+.unwrap()/.expect() in non-test Rust runtime code (specs/style-guide.md §3)."""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CRATES_DIR = ROOT / "crates"
+
+FORBIDDEN_DEPS: dict[str, set[str]] = {
+    "tether-core": {
+        "tokio",
+        "rusqlite",
+        "axum",
+        "notify",
+        "tether-parsers",
+        "tether-store",
+        "tether-compiler",
+        "tether-daemon",
+        "tether-cli",
+    },
+    "tether-parsers": {
+        "tokio",
+        "rusqlite",
+        "axum",
+        "notify",
+        "tether-store",
+        "tether-compiler",
+        "tether-daemon",
+        "tether-cli",
+    },
+    "tether-store": {
+        "tokio",
+        "axum",
+        "notify",
+        "tether-parsers",
+        "tether-compiler",
+        "tether-daemon",
+        "tether-cli",
+    },
+    "tether-compiler": {
+        "tokio",
+        "rusqlite",
+        "axum",
+        "notify",
+        "tether-store",
+        "tether-parsers",
+        "tether-daemon",
+        "tether-cli",
+    },
+    "tether-daemon": {
+        "rusqlite",
+        "tether-cli",
+    },
+    "tether-cli": {
+        "rusqlite",
+        "axum",
+        "notify",
+        "tether-parsers",
+        "tether-store",
+        "tether-compiler",
+        "tether-daemon",
+    },
+}
+
+DEP_SECTION_RE = re.compile(r"^\[(.*dependencies.*)\]\s*$")
+DEP_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+)\s*=")
+UNWRAP_RE = re.compile(r"\.(unwrap|expect)\s*\(")
+CFG_TEST_RE = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+
+
+def check_cargo_deps() -> list[str]:
+    errors: list[str] = []
+    if not CRATES_DIR.is_dir():
+        return errors
+
+    for crate_name, forbidden in FORBIDDEN_DEPS.items():
+        manifest = CRATES_DIR / crate_name / "Cargo.toml"
+        if not manifest.is_file():
+            continue
+
+        section = ""
+        for lineno, raw in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            m_sec = DEP_SECTION_RE.match(line)
+            if m_sec:
+                section = m_sec.group(1)
+                continue
+            if section.startswith("dev-dependencies"):
+                continue
+            if "dependencies" in section:
+                m_dep = DEP_KEY_RE.match(line)
+                if m_dep:
+                    dep = m_dep.group(1)
+                    if dep in forbidden:
+                        errors.append(
+                            f"{manifest.relative_to(ROOT)}:{lineno}: forbidden dependency "
+                            f"'{dep}' in crate '{crate_name}' (specs/architecture.md §2)"
+                        )
+    return errors
+
+
+def check_no_unwrap_in_runtime() -> list[str]:
+    errors: list[str] = []
+    if not CRATES_DIR.is_dir():
+        return errors
+
+    for rs_file in sorted(CRATES_DIR.rglob("*.rs")):
+        rel = rs_file.relative_to(ROOT)
+        if "tests" in rel.parts or rs_file.name.endswith("_test.rs"):
+            continue
+        lines = rs_file.read_text(encoding="utf-8").splitlines()
+        for lineno, line in enumerate(lines, 1):
+            if CFG_TEST_RE.search(line):
+                # Remainder of module is test-only (standard Rust convention: mod tests at bottom).
+                break
+            stripped = line.lstrip()
+            if stripped.startswith("//"):
+                continue
+            m = UNWRAP_RE.search(line)
+            if m:
+                errors.append(
+                    f"{rel}:{lineno}: forbidden .{m.group(1)}() in non-test runtime code "
+                    "(specs/style-guide.md §3)"
+                )
+    return errors
+
+
+def main() -> int:
+    errors = check_cargo_deps() + check_no_unwrap_in_runtime()
+    if errors:
+        for err in errors:
+            print(f"check-boundaries: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

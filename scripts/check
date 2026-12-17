@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Single-command verification gate for Tether (specs/architecture.md §2, specs/style-guide.md).
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+./scripts/check-boundaries
+
+if [[ ! -f Cargo.toml ]]; then
+  echo "scripts/check: no Cargo.toml yet (Phase 1 pre-scaffold); boundary checks passed."
+  exit 0
+fi
+
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace

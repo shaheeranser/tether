@@ -1,0 +1,12 @@
+# Build artifacts
+/target/
+
+# Local runtime state & compiled projections
+/.tether/
+*.db
+*.db-wal
+*.db-shm
+*ingest.token
+
+# Milestone run reports (working records; specs/ is normative)
+/reports/

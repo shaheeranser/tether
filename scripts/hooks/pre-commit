@@ -1,0 +1,43 @@
+#!/usr/bin/env sh
+# Enforces local-only register (HANDOFF.md), prevents private path leaks,
+# warns on tasks.md/HANDOFF.md drift, and runs ./scripts/check when Rust or
+# Cargo files are staged.
+
+status=0
+paths="$(git diff --cached --name-only --diff-filter=ACMR)"
+
+# 1. Refuse local-only or runtime artifacts outright.
+for path in $paths; do
+  case "$path" in
+    .tether/*|reports/*|*.db|*.db-wal|*.db-shm|*ingest.token)
+      echo "pre-commit: refusing $path — local-only runtime data (HANDOFF.md)" >&2
+      status=1
+      ;;
+  esac
+done
+
+# 2. Block absolute home paths or obvious secret tokens in staged additions.
+for path in $paths; do
+  case "$path" in
+    scripts/hooks/*) continue ;;
+  esac
+  if git diff --cached -U0 -- "$path" | grep -Eiq '^\+[^+].*(/home/[a-z0-9._-]+/|/Users/[a-z0-9._-]+/)'; then
+    echo "pre-commit: $path adds an absolute home directory path — sanitize before committing (specs/agent-practices.md §6)" >&2
+    status=1
+  fi
+done
+
+# 3. Warn when a milestone tasks.md moves without HANDOFF.md.
+if printf '%s' "$paths" | grep -Eq '^specs/[^/]+/tasks\.md$' &&
+  ! printf '%s' "$paths" | grep -q '^HANDOFF\.md$'; then
+  echo "pre-commit: warning: tasks.md changed without HANDOFF.md — check for state drift" >&2
+fi
+
+# 4. Run full Rust + boundary verification if Cargo or Rust files are staged.
+if printf '%s' "$paths" | grep -Eq '(^Cargo\.(toml|lock)$|^crates/.*\.(rs|toml)$|^scripts/check)'; then
+  if ! ./scripts/check; then
+    status=1
+  fi
+fi
+
+exit $status
