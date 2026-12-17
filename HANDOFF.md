@@ -4,89 +4,127 @@
 
 **Phase 0 (Reference Repository Audit)**, **Phase 1 (Specs, Steering Docs,
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
-(`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, **Milestone 1
-(`01-store`)**, **Milestone 2 (`02-parsers`)**, **Milestone 3
-(`03-compiler`)**, **Milestone 4 (`04-daemon`)**, **Milestone 5
-(`05-cli-and-mcp`)**, and **Milestone 6 (`06-bridges`)** are complete.
+(`OD-01`..`OD-07`)**, and Milestones **`M00` (`00-scaffolding`)** through
+**`M06` (`06-bridges`)** are implemented and passing `./scripts/check` (**78
+Rust tests + 10 Node WebExtension tests = 88 passing**, zero Clippy warnings,
+zero runtime `.unwrap()`/`.expect()`, 6-crate DAG intact).
 
-Committed artifacts:
-- `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
-  worktree model, UDS/HTTP/MCP boundaries, resource budgets.
-- `specs/harness-matrix.md` — capability-driven ingestion & turn-1 enforcement
-  matrix separating locally verified harnesses from documented specs.
-- `specs/open-decisions.md` — `OD-01`..`OD-07` resolved (all Option 1,
-  2026-12-17).
-- `specs/roadmap.md` and milestone specs `specs/00-scaffolding/` through
-  `specs/06-bridges/` (`requirements.md`, `design.md`, `tasks.md`).
-- `specs/agent-practices.md`, `specs/style-guide.md`, `AGENTS.md`, and
-  `.agents/rules/*.md` — unified steering aligned with reference repos.
-- `scripts/check`, `scripts/hooks/{pre-commit,commit-msg}`,
-  `.github/workflows/ci.yml` — verification and hygiene gates.
-- `fixtures/transcripts/` — minimal sanitized transcripts matching verified
-  local harness schemas.
-- `Cargo.toml`, `Cargo.lock`, and `crates/tether-core` — 6-crate Rust 2024
-  workspace with pure domain IR, UDS NDJSON RPC frames, and read-only MCP
+Recent commits on `main` (synced with `origin/main` at `02598a2`):
+- `541a3bc` — Completed `M06` (`bridges/browser-ext/`) and wired offline
+  `node --test` checks into `scripts/check`.
+- `02598a2` — Completed full spec-vs-implementation audit and updated
+  user-facing docs (`README.md`, `bridges/browser-ext/README.md`,
+  `CONTRIBUTING.md`) with build/install/run instructions, MCP snippets, and
+  honest completion status.
+- Local untracked audit & design report written at `PROJECT_REPORT.md`
+  (excluded via `.git/info/exclude`; `.gitignore` untouched).
+
+### Committed workspace summary
+- `crates/tether-core` — Pure domain IR, UDS NDJSON RPC frames, read-only MCP
   schemas (7 unit tests).
-- `crates/tether-store` — bundled SQLite WAL/FTS5 storage engine (`schema`,
-  `ingest`, `query`, `leases`, `snapshot`, `error`) enforcing `OD-03` Option 1
-  global DB topology, idempotent cursor/turn ingestion, FTS5 query
-  sanitization, branch-lineage filtering, and sibling worktree collision
-  detection (9 offline tempdir tests).
-- `crates/tether-parsers` — capability-driven `HarnessIngestAdapter` /
-  `ParserRegistry` with stateless incremental parsers for `claude-code`,
-  `codex` (`.jsonl` + streaming `.jsonl.zst` per `OD-04`), `command-code`,
-  `antigravity`, `opencode` (v2-primary / v1-fallback row converter per
+- `crates/tether-store` — Bundled SQLite WAL/FTS5 storage engine (`schema`,
+  `ingest`, `query`, `leases`, `snapshot`, `error`), `OD-03` global DB,
+  branch-lineage filtering, sibling worktree collision leases (9 tests).
+- `crates/tether-parsers` — `HarnessIngestAdapter` / `ParserRegistry` with
+  stateless parsers for `claude-code`, `codex` (`.jsonl` + `.jsonl.zst` per
+  `OD-04`), `command-code`, `antigravity`, `opencode` (v2/v1 row converter per
   `OD-05`, zero `rusqlite`), `copilot-cli` (`workspace.yaml` +
-  `checkpoints/index.md` per `OD-02`), and `http-ingest` boundary validation
-  (18 offline fixture & edge-case tests).
-- `crates/tether-compiler` — pure deterministic `.tether/HEAD.md` renderer
-  (`budget`, `sections`, `projections`) with UTF-8-safe priority-bounded
-  truncation, sibling worktree collision warnings, error-first execution tail,
+  `checkpoints/index.md` per `OD-02`), and `http-ingest` (18 tests).
+- `crates/tether-compiler` — Deterministic `.tether/HEAD.md` renderer and
   always-on rule frontmatter projections (`Antigravity`, `Cursor`, `Kiro`,
-  `Copilot`, `Plain`), and golden snapshot/determinism tests (10 offline unit
-  & golden tests).
-- `crates/tether-daemon` (`tetherd`) — background daemon binary (`atomic`,
-  `git`, `config`, `uds`, `http`, `pipeline`, `watcher`, `main`) with `0600`
-  UDS NDJSON RPC (`search`, `get_turns`, `head`, `status`, `link`), stale-socket
-  liveness checks, localhost-only (`127.0.0.1`) `axum` `/ingest` (256-bit
-  `0600` bearer token, `Origin` filtering, 4 MiB body cap) and `/health`,
-  debounced `notify` ingestion + atomic `.tether/HEAD.md` / rule projections,
-  idempotent `<git-common-dir>/info/exclude` management, stderr-only `tracing`,
-  `SIGINT`/`SIGTERM` clean shutdown, and `systemd --user` unit template (13
-  unit tests + 1 end-to-end binary smoke test).
-- `crates/tether-cli` (`tether`) — thin CLI and read-only stdio MCP shim
-  (`client`, `adapters`, `repo`, `commands/{init,link,head,status}`, `mcp`,
-  `main`) depending only on `tether-core` among workspace crates, with
-  sync/async UDS NDJSON RPC client, capability-driven `HarnessInjectAdapter`
-  registry (12 harnesses, `OD-02` dual-mode defaults), `<git-common-dir>/info/exclude`
-  management, `tether head` hook JSON envelopes + offline `.tether/HEAD.md`
-  disk fallback (`OD-07`), stderr-only `tracing`, and `rmcp` + `schemars`
-  stdio server exposing exclusively `tether_search` and `tether_get_turns`
-  (19 unit tests + 1 end-to-end `tetherd` + `tether` CLI + MCP smoke test).
-- `bridges/browser-ext/` — Manifest V3 WebExtension (Chromium + Firefox) with
-  strict `chatgpt.com`, `claude.ai`, `gemini.google.com`, and `http://127.0.0.1/*`
-  permissions (`M06-R4`), localhost-only `GET /health` + bearer-authenticated
-  `POST /ingest` client (`OD-06`), popup status/token/per-conversation pause UI,
-  passive DOM adapters (`chatgpt-web`, `claude-web`, `gemini-web`) + debounced
-  capture loop, and 10 offline `node --test` fixture tests wired into
-  `scripts/check`.
+  `Copilot`, `Plain`) (10 unit & golden tests).
+- `crates/tether-daemon` (`tetherd`) — `0600` UDS NDJSON RPC, `127.0.0.1`
+  `axum` `/ingest` (256-bit `0600` bearer token, `Origin` allowlist, 4 MiB cap)
+  and `/health`, debounced `notify` watcher, atomic writes, `info/exclude`
+  updater, `SIGINT`/`SIGTERM` shutdown, `--print-systemd-unit` (14 tests).
+- `crates/tether-cli` (`tether`) — Thin CLI (`init`, `link`, `head`, `status`)
+  depending only on `tether-core`, 12-harness `HarnessInjectAdapter` registry,
+  hook JSON envelopes + offline `.tether/HEAD.md` fallback (`OD-07`), and
+  read-only `rmcp` stdio MCP server (`tether_search`, `tether_get_turns`)
+  (20 tests).
+- `bridges/browser-ext/` — Manifest V3 WebExtension (`chatgpt.com`,
+  `claude.ai`, `gemini.google.com`, `http://127.0.0.1/*`), bearer auth, dedup,
+  per-conversation pause, silent offline fallback (10 `node --test` tests).
 
-## Next task
+## Audit verdict & remaining gaps (NOT yet production-complete)
 
-All planned milestones `M00`–`M06` are complete.
+All architectural invariants hold, but a code-level audit identified end-to-end
+integration gaps to close before v1.0:
+
+### P0 — Core integration bugs
+1. **Dynamic worktree & rule-projection registration (`M04-R3`, `M05-R1`):**
+   `tether init` does not persist registered repos or rule projections to
+   `tetherd`; `crates/tether-daemon/src/main.rs` requires `--worktree` flags
+   and hardcodes `projections: Vec::new()`, leaving `tether init` rule stubs
+   (Antigravity, Cursor, Kiro, Copilot, Cline, Windsurf) permanently static.
+2. **`tether link` / `tether init --link` FK failure (`M05-R1`, `M05-R2`):**
+   `handle_head` and `handle_link` (`crates/tether-daemon/src/uds.rs`) never
+   call `store.upsert_project`, so linking a pre-repo web session into a new
+   repo fails SQLite `FOREIGN KEY` constraints unless `tetherd` already tracked
+   that repo.
+3. **Live local transcript pipeline bugs (`M02-R3`..`R7`, `M04-R3`):**
+   - Antigravity `transcript.jsonl` falls back to `file_stem()` (`"transcript"`),
+     colliding all conversations and also matching `transcript_full.jsonl`
+     (`crates/tether-daemon/src/pipeline.rs`).
+   - Copilot CLI (`checkpoints/index.md`) and Command Code (`.meta.json`)
+     sidecars are not loaded by `pipeline.rs` (Copilot ingests 0 turns live).
+   - Codex incremental tailing past byte `0` falls back to filename stem
+     (`rollout-<ts>-<uuid>`) instead of line-1 `session_meta` ID, splitting
+     turns into an orphan session.
+   - `watcher.rs` enqueues all changed paths under watch roots without checking
+     `matches_storage_format`.
+
+### P1 — Missing `OD-xx` wiring & CLI ergonomics
+4. **External SQLite readers (`OD-04`, `OD-05`, `M02-R6`):** Add read-only
+   readers in `tether-store` (preserving `rusqlite` isolation) for
+   `~/.local/share/opencode/opencode.db` and `~/.codex/state_5.sqlite`, and
+   wire them into `pipeline.rs` (which currently skips `StorageFormat::Sqlite`).
+5. **CLI & MCP completeness (`OD-01`, `OD-07`):** Implement `tether daemon
+   install`, wire `mcp_config_path` in `crates/tether-cli/src/adapters.rs`
+   (currently unread; only OpenCode gets auto-MCP) plus Claude Desktop
+   (`~/.config/Claude/claude_desktop_config.json`), add a session listing
+   subcommand (e.g. `tether sessions`) for discovering unlinked web session
+   IDs, and schedule `Store::prune_stale_leases` in `tetherd`.
+
+### P2 — Real-world verification
+6. **Resource/latency budgets (`specs/architecture.md` §8):** Benchmark idle
+   RSS (< 25 MiB), idle CPU (< 0.1%), warm UDS `tether head` (p95 < 15 ms),
+   100k-turn FTS5 search (p95 < 25 ms), and hook startup (< 10 ms).
+7. **Live WebExtension DOM verification (`M06`):** Validate selectors against
+   live `chatgpt.com`, `claude.ai`, `gemini.google.com` pages and hook SPA
+   `history.pushState`/`replaceState` navigation in `bridges/browser-ext/src/capture.js`.
+
+## Next task / planned workstreams
+
+Choose with the owner which workstream to execute first (recommended order):
+1. **L1 Automated Rust E2E + P0/P1 fixes (TDD):** Add multi-harness Rust E2E
+   tests reproducing the P0 bugs above, fix P0/P1 integration gaps one atomic
+   commit at a time, and add `scripts/bench` for §8 budgets.
+2. **L2 Automated UI/Extension/Desktop E2E (Mozark AI Optics Framework):**
+   Scaffold `tests/e2e-optics/` using `optics-framework` (Playwright driver +
+   local mock chat server + live `tetherd` for deterministic CI; `optics mcp`
+   agent-authored YAML + self-healing OCR/text locators + Electron driver for
+   opt-in local live web chats and desktop IDEs).
+3. **L3 Real Coding Agent Canary Suite (`scripts/e2e-agents`):** Run locally
+   installed CLI harnesses headlessly against a seeded tempdir repo with
+   planted Turn-1 / MCP / branch-isolation canary tokens and deterministic
+   exact-string assertions.
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
-   [`specs/open-decisions.md`](specs/open-decisions.md), and
-   [`specs/roadmap.md`](specs/roadmap.md).
+   [`specs/open-decisions.md`](specs/open-decisions.md), and (locally)
+   `PROJECT_REPORT.md` for the full audit, implemented design, and user flows.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Run `./scripts/check` to verify the workspace gate stays green.
+3. Run `./scripts/check` to confirm the workspace gate is green.
+4. Confirm with the owner whether to start with **L1 Rust E2E + P0 fixes**,
+   **L2 Optics E2E scaffolding**, or **L3 Agent Canary runner**.
 
 ## Local-only register
 
-Keep `target/`, `reports/`, `.tether/HEAD.md`, live harness session stores
-(`~/.claude/`, `~/.codex/`, `~/.local/share/opencode/`, `~/.commandcode/`,
-`~/.copilot/`, `~/.gemini/antigravity/`), ingest bearer tokens, and raw
-unredacted transcripts outside tracked files. Only sanitized synthetic fixtures
-belong in `fixtures/transcripts/`.
+Keep `target/`, `reports/`, `PROJECT_REPORT.md` (via `.git/info/exclude`),
+`.tether/HEAD.md`, live harness session stores (`~/.claude/`, `~/.codex/`,
+`~/.local/share/opencode/`, `~/.commandcode/`, `~/.copilot/`,
+`~/.gemini/antigravity/`), ingest bearer tokens, and raw unredacted transcripts
+outside tracked files. Only sanitized synthetic fixtures belong in
+`fixtures/transcripts/`.
