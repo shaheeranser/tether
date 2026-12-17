@@ -2,6 +2,7 @@
 
 pub mod head;
 pub mod link;
+pub mod status;
 
 use std::io;
 use std::path::PathBuf;
