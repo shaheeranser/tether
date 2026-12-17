@@ -2,6 +2,7 @@
 
 pub mod error;
 pub mod ingest;
+pub mod leases;
 pub mod query;
 mod schema;
 
