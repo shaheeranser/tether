@@ -35,23 +35,29 @@ fi
 
 # 4. Enforce atomic commit boundaries unless explicitly overridden.
 if [ "${TETHER_ALLOW_LARGE_COMMIT:-0}" != "1" ]; then
-  if printf '%s\n' "$paths" | grep -Eq '^crates/' &&
+  if printf '%s\n' "$paths" | grep -Eq '^(crates|bridges)/' &&
     printf '%s\n' "$paths" | grep -Eq '^(HANDOFF\.md|specs/roadmap\.md)$'; then
-    echo "pre-commit: refusing mixed crate code and HANDOFF.md/roadmap.md — split into code + docs(handoff) commits (AGENTS.md)" >&2
+    echo "pre-commit: refusing mixed code and HANDOFF.md/roadmap.md — split into code + docs(handoff) commits (AGENTS.md)" >&2
     status=1
   fi
 
-  new_src_modules="$(git diff --cached --name-only --diff-filter=A | grep -E '^crates/[^/]+/src/.+\.rs$' | grep -Ev '/(lib|main)\.rs$' || true)"
+  new_src_modules="$(git diff --cached --name-only --diff-filter=A | grep -E '^(crates/[^/]+/src/.+\.rs|bridges/[^/]+/(src|popup)/.+\.(js|ts|mjs))$' | grep -Ev '/(lib|main|index)\.(rs|js|ts|mjs)$' || true)"
   new_src_count="$(printf '%s\n' "$new_src_modules" | sed '/^$/d' | wc -l | tr -d ' ')"
   if [ "$new_src_count" -gt 1 ]; then
-    echo "pre-commit: refusing $new_src_count new Rust modules in one commit — commit one module/task at a time (AGENTS.md):" >&2
+    echo "pre-commit: refusing $new_src_count new source modules in one commit — commit one module/task at a time (AGENTS.md):" >&2
     printf '%s\n' "$new_src_modules" | sed 's/^/  - /' >&2
+    status=1
+  fi
+
+  non_lock_added="$(git diff --cached --numstat -- . ':(exclude)Cargo.lock' ':(exclude)fixtures/*' | awk '$1 ~ /^[0-9]+$/ { sum += $1 } END { print sum + 0 }')"
+  if [ "$non_lock_added" -gt 400 ]; then
+    echo "pre-commit: refusing $non_lock_added added non-lockfile lines (> 400) — split into smaller atomic commits or set TETHER_ALLOW_LARGE_COMMIT=1" >&2
     status=1
   fi
 fi
 
-# 5. Run full Rust + boundary verification if Cargo or Rust files are staged.
-if printf '%s' "$paths" | grep -Eq '(^Cargo\.(toml|lock)$|^crates/.*\.(rs|toml)$|^scripts/check)'; then
+# 5. Run full workspace verification if Cargo, Rust, bridge, or check files are staged.
+if printf '%s' "$paths" | grep -Eq '(^Cargo\.(toml|lock)$|^crates/.*\.(rs|toml)$|^bridges/|^scripts/check)'; then
   if ! ./scripts/check; then
     status=1
   fi
