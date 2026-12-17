@@ -351,6 +351,9 @@ version = "0.1.0"
 [[package]]
 name = "tether-compiler"
 version = "0.1.0"
+dependencies = [
+ "tether-core",
+]
 
 [[package]]
 name = "tether-core"
