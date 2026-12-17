@@ -5,8 +5,8 @@
 **Phase 0 (Reference Repository Audit)**, **Phase 1 (Specs, Steering Docs,
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
 (`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, **Milestone 1
-(`01-store`)**, **Milestone 2 (`02-parsers`)**, and **Milestone 3
-(`03-compiler`)** are complete.
+(`01-store`)**, **Milestone 2 (`02-parsers`)**, **Milestone 3
+(`03-compiler`)**, and **Milestone 4 (`04-daemon`)** are complete.
 
 Committed artifacts:
 - `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
@@ -44,19 +44,28 @@ Committed artifacts:
   always-on rule frontmatter projections (`Antigravity`, `Cursor`, `Kiro`,
   `Copilot`, `Plain`), and golden snapshot/determinism tests (10 offline unit
   & golden tests).
+- `crates/tether-daemon` (`tetherd`) — background daemon binary (`atomic`,
+  `git`, `config`, `uds`, `http`, `pipeline`, `watcher`, `main`) with `0600`
+  UDS NDJSON RPC (`search`, `get_turns`, `head`, `status`, `link`), stale-socket
+  liveness checks, localhost-only (`127.0.0.1`) `axum` `/ingest` (256-bit
+  `0600` bearer token, `Origin` filtering, 4 MiB body cap) and `/health`,
+  debounced `notify` ingestion + atomic `.tether/HEAD.md` / rule projections,
+  idempotent `<git-common-dir>/info/exclude` management, stderr-only `tracing`,
+  `SIGINT`/`SIGTERM` clean shutdown, and `systemd --user` unit template (13
+  unit tests + 1 end-to-end binary smoke test).
 
 ## Next task
 
-Begin **Milestone 4 (`04-daemon`)** with **M04-T01** in
-[`specs/04-daemon/tasks.md`](specs/04-daemon/tasks.md).
+Begin **Milestone 5 (`05-cli-and-mcp`)** with **M05-T01** in
+[`specs/05-cli-and-mcp/tasks.md`](specs/05-cli-and-mcp/tasks.md).
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
    [`specs/open-decisions.md`](specs/open-decisions.md), and
-   `specs/04-daemon/{requirements,design,tasks}.md`.
+   `specs/05-cli-and-mcp/{requirements,design,tasks}.md`.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Implement `M04-T01` through the `tether-daemon` checklist and verify with
+3. Implement `M05-T01` through the `tether-cli` checklist and verify with
    `./scripts/check`.
 
 ## Local-only register
