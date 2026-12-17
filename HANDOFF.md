@@ -4,8 +4,8 @@
 
 **Phase 0 (Reference Repository Audit)**, **Phase 1 (Specs, Steering Docs,
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
-(`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, and **Milestone 1
-(`01-store`)** are complete.
+(`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, **Milestone 1
+(`01-store`)**, and **Milestone 2 (`02-parsers`)** are complete.
 
 Committed artifacts:
 - `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
@@ -30,20 +30,26 @@ Committed artifacts:
   global DB topology, idempotent cursor/turn ingestion, FTS5 query
   sanitization, branch-lineage filtering, and sibling worktree collision
   detection (9 offline tempdir tests).
+- `crates/tether-parsers` — capability-driven `HarnessIngestAdapter` /
+  `ParserRegistry` with stateless incremental parsers for `claude-code`,
+  `codex` (`.jsonl` + streaming `.jsonl.zst` per `OD-04`), `command-code`,
+  `antigravity`, `opencode` (v2-primary / v1-fallback row converter per
+  `OD-05`, zero `rusqlite`), `copilot-cli` (`workspace.yaml` +
+  `checkpoints/index.md` per `OD-02`), and `http-ingest` boundary validation
+  (18 offline fixture & edge-case tests).
 
 ## Next task
 
-Begin **Milestone 2 (`02-parsers`)** with **M02-T01** in
-[`specs/02-parsers/tasks.md`](specs/02-parsers/tasks.md) (or in parallel with
-**Milestone 3 (`03-compiler`)** per [`specs/roadmap.md`](specs/roadmap.md)).
+Begin **Milestone 3 (`03-compiler`)** with **M03-T01** in
+[`specs/03-compiler/tasks.md`](specs/03-compiler/tasks.md).
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
    [`specs/open-decisions.md`](specs/open-decisions.md), and
-   `specs/02-parsers/{requirements,design,tasks}.md`.
+   `specs/03-compiler/{requirements,design,tasks}.md`.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Implement `M02-T01` through the `tether-parsers` checklist and verify with
+3. Implement `M03-T01` through the `tether-compiler` checklist and verify with
    `./scripts/check`.
 
 ## Local-only register

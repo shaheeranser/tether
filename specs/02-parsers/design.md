@@ -41,8 +41,12 @@ trailing `\n` or fails JSON parsing at EOF (mid-write by a live harness),
 `next_offset` stops at the end of the last complete line so the next tail tick
 retries cleanly.
 
-## 5. Open decisions
+## 5. Open decisions (resolved 2026-12-17)
 
-- **`OD-02`**: Copilot CLI checkpoint ingestion vs. `events.jsonl`.
-- **`OD-04`**: Codex `.jsonl.zst` streaming decompression (`zstd` crate).
-- **`OD-05`**: OpenCode v2-primary + v1-fallback precedence.
+- **`OD-02`** (Option 1): Ingest Copilot CLI `workspace.yaml` +
+  `checkpoints/index.md` when `events.jsonl` is absent.
+- **`OD-04`** (Option 1): Support streaming `.jsonl.zst` decompression via
+  `zstd` alongside active `.jsonl` rollouts.
+- **`OD-05`** (Option 1): Prefer OpenCode v2 (`session_v2` / `session_message`
+  / `session_part`) and fall back to v1 for any `session_id` absent from
+  `session_v2`.
