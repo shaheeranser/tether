@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tether Web Bridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <h1>Tether Bridge</h1>
+        <span id="health-badge" class="badge badge-offline">Checking…</span>
+      </header>
+
+      <section class="card" aria-label="Daemon status">
+        <div class="row">
+          <span class="label">Endpoint</span>
+          <code id="endpoint-display">http://127.0.0.1:7337</code>
+        </div>
+        <div class="row">
+          <span class="label">Daemon</span>
+          <span id="daemon-version" class="muted">Offline</span>
+        </div>
+        <div class="row">
+          <span class="label">Last sync</span>
+          <span id="last-sync" class="muted">Never</span>
+        </div>
+        <p id="status-error" class="error hidden" role="status"></p>
+      </section>
+
+      <section id="conversation-card" class="card hidden" aria-label="Active conversation">
+        <div class="row">
+          <span class="label">Active chat</span>
+          <code id="active-chat-key" class="truncate"></code>
+        </div>
+        <label class="toggle-row">
+          <input id="pause-toggle" type="checkbox" />
+          <span>Exclude / Pause this conversation</span>
+        </label>
+      </section>
+
+      <form id="settings-form" class="card">
+        <div class="field">
+          <label for="port-input">Local port (127.0.0.1 only)</label>
+          <input
+            id="port-input"
+            name="port"
+            type="number"
+            min="1"
+            max="65535"
+            value="7337"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="token-input">Bearer token</label>
+          <input
+            id="token-input"
+            name="token"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Paste token from ~/.config/tether/ingest.token"
+          />
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn-primary">Save &amp; Check</button>
+          <button type="button" id="refresh-btn" class="btn-secondary">Refresh</button>
+        </div>
+        <p id="save-feedback" class="muted feedback hidden" role="status"></p>
+      </form>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
