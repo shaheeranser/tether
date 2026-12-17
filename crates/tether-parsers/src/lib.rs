@@ -4,7 +4,9 @@ pub mod antigravity;
 pub mod claude_code;
 pub mod codex;
 pub mod command_code;
+pub mod copilot_cli;
 pub mod error;
+pub mod http_ingest;
 pub mod jsonl;
 pub mod opencode;
 pub mod timestamp;
@@ -89,6 +91,19 @@ impl ParserRegistry {
         Self::default()
     }
 
+    /// Creates a registry populated with all verified built-in harness adapters.
+    pub fn with_defaults() -> Self {
+        let mut registry = Self::new();
+        registry.register(antigravity::AntigravityAdapter);
+        registry.register(claude_code::ClaudeCodeAdapter);
+        registry.register(codex::CodexAdapter);
+        registry.register(command_code::CommandCodeAdapter);
+        registry.register(copilot_cli::CopilotCliAdapter);
+        registry.register(http_ingest::HttpIngestAdapter);
+        registry.register(opencode::OpenCodeAdapter);
+        registry
+    }
+
     /// Registers an adapter keyed by its `capability().surface_id`.
     pub fn register<A: HarnessIngestAdapter + 'static>(&mut self, adapter: A) {
         let surface_id = adapter.capability().surface_id;
@@ -123,51 +138,28 @@ impl ParserRegistry {
 mod tests {
     use super::*;
 
-    struct DummyAdapter;
-
-    impl HarnessIngestAdapter for DummyAdapter {
-        fn capability(&self) -> IngestCapability {
-            IngestCapability {
-                surface_id: "dummy",
-                discovery_roots: &["~/.dummy/sessions"],
-                format: StorageFormat::Jsonl,
-                cursor_strategy: CursorStrategy::ByteOffset,
-            }
-        }
-
-        fn parse_bytes(
-            &self,
-            data: &[u8],
-            start_offset: u64,
-            start_seq: u64,
-        ) -> Result<ParseBatch, ParseError> {
-            Ok(ParseBatch {
-                session_meta: SessionMeta {
-                    surface: "dummy".to_string(),
-                    ..SessionMeta::default()
-                },
-                turns: Vec::new(),
-                next_offset: start_offset.max(data.len() as u64),
-                next_seq: start_seq,
-            })
-        }
-    }
-
     #[test]
-    fn registry_registers_and_looks_up_adapters() -> Result<(), ParseError> {
-        let mut registry = ParserRegistry::new();
-        assert!(registry.is_empty());
-
-        registry.register(DummyAdapter);
-        assert_eq!(registry.len(), 1);
-        assert!(registry.get("missing").is_none());
-
-        let adapter = registry.get("dummy").ok_or_else(|| {
-            ParseError::InvalidInput("expected dummy adapter to be registered".to_string())
-        })?;
-        assert_eq!(adapter.capability().surface_id, "dummy");
-        let batch = adapter.parse_bytes(b"{}\n", 0, 0)?;
-        assert_eq!(batch.next_offset, 3);
-        Ok(())
+    fn default_registry_exposes_all_verified_surfaces_deterministically() {
+        let registry = ParserRegistry::with_defaults();
+        let surfaces: Vec<&str> = registry
+            .capabilities()
+            .into_iter()
+            .map(|cap| cap.surface_id)
+            .collect();
+        assert_eq!(
+            surfaces,
+            vec![
+                "antigravity",
+                "claude-code",
+                "codex",
+                "command-code",
+                "copilot-cli",
+                "http-ingest",
+                "opencode",
+            ]
+        );
+        assert_eq!(registry.len(), 7);
+        assert!(registry.get("claude-code").is_some());
+        assert!(registry.get("unknown-harness").is_none());
     }
 }
