@@ -6,7 +6,8 @@
 Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
 (`OD-01`..`OD-07`)**, **Milestone 0 (`00-scaffolding`)**, **Milestone 1
 (`01-store`)**, **Milestone 2 (`02-parsers`)**, **Milestone 3
-(`03-compiler`)**, and **Milestone 4 (`04-daemon`)** are complete.
+(`03-compiler`)**, **Milestone 4 (`04-daemon`)**, and **Milestone 5
+(`05-cli-and-mcp`)** are complete.
 
 Committed artifacts:
 - `specs/architecture.md` — 6-crate DAG, domain IR, SQLite/FTS5 schema,
@@ -53,20 +54,30 @@ Committed artifacts:
   idempotent `<git-common-dir>/info/exclude` management, stderr-only `tracing`,
   `SIGINT`/`SIGTERM` clean shutdown, and `systemd --user` unit template (13
   unit tests + 1 end-to-end binary smoke test).
+- `crates/tether-cli` (`tether`) — thin CLI and read-only stdio MCP shim
+  (`client`, `adapters`, `repo`, `commands/{init,link,head,status}`, `mcp`,
+  `main`) depending only on `tether-core` among workspace crates, with
+  sync/async UDS NDJSON RPC client, capability-driven `HarnessInjectAdapter`
+  registry (12 harnesses, `OD-02` dual-mode defaults), `<git-common-dir>/info/exclude`
+  management, `tether head` hook JSON envelopes + offline `.tether/HEAD.md`
+  disk fallback (`OD-07`), stderr-only `tracing`, and `rmcp` + `schemars`
+  stdio server exposing exclusively `tether_search` and `tether_get_turns`
+  (19 unit tests + 1 end-to-end `tetherd` + `tether` CLI + MCP smoke test).
 
 ## Next task
 
-Begin **Milestone 5 (`05-cli-and-mcp`)** with **M05-T01** in
-[`specs/05-cli-and-mcp/tasks.md`](specs/05-cli-and-mcp/tasks.md).
+Core Rust milestones `M00`–`M05` are complete. Next optional milestone is
+**Milestone 6 (`06-bridges`)** (deferred WebExtension for ChatGPT/Claude/Gemini
+Web -> `POST /ingest`) in
+[`specs/06-bridges/tasks.md`](specs/06-bridges/tasks.md).
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
    [`specs/open-decisions.md`](specs/open-decisions.md), and
-   `specs/05-cli-and-mcp/{requirements,design,tasks}.md`.
+   `specs/06-bridges/{requirements,design,tasks}.md` when starting `M06`.
 2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Implement `M05-T01` through the `tether-cli` checklist and verify with
-   `./scripts/check`.
+3. Run `./scripts/check` to verify the workspace gate stays green.
 
 ## Local-only register
 
