@@ -33,7 +33,24 @@ if printf '%s' "$paths" | grep -Eq '^specs/[^/]+/tasks\.md$' &&
   echo "pre-commit: warning: tasks.md changed without HANDOFF.md — check for state drift" >&2
 fi
 
-# 4. Run full Rust + boundary verification if Cargo or Rust files are staged.
+# 4. Enforce atomic commit boundaries unless explicitly overridden.
+if [ "${TETHER_ALLOW_LARGE_COMMIT:-0}" != "1" ]; then
+  if printf '%s\n' "$paths" | grep -Eq '^crates/' &&
+    printf '%s\n' "$paths" | grep -Eq '^(HANDOFF\.md|specs/roadmap\.md)$'; then
+    echo "pre-commit: refusing mixed crate code and HANDOFF.md/roadmap.md — split into code + docs(handoff) commits (AGENTS.md)" >&2
+    status=1
+  fi
+
+  new_src_modules="$(git diff --cached --name-only --diff-filter=A | grep -E '^crates/[^/]+/src/.+\.rs$' | grep -Ev '/(lib|main)\.rs$' || true)"
+  new_src_count="$(printf '%s\n' "$new_src_modules" | sed '/^$/d' | wc -l | tr -d ' ')"
+  if [ "$new_src_count" -gt 1 ]; then
+    echo "pre-commit: refusing $new_src_count new Rust modules in one commit — commit one module/task at a time (AGENTS.md):" >&2
+    printf '%s\n' "$new_src_modules" | sed 's/^/  - /' >&2
+    status=1
+  fi
+fi
+
+# 5. Run full Rust + boundary verification if Cargo or Rust files are staged.
 if printf '%s' "$paths" | grep -Eq '(^Cargo\.(toml|lock)$|^crates/.*\.(rs|toml)$|^scripts/check)'; then
   if ! ./scripts/check; then
     status=1
