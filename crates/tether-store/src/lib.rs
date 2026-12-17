@@ -1,6 +1,7 @@
 //! Embedded SQLite storage engine for projects, sessions, turns, FTS5 search, and leases.
 
 pub mod error;
+pub mod ingest;
 mod schema;
 
 use std::path::{Path, PathBuf};
@@ -8,6 +9,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 
 pub use error::StoreError;
+pub use ingest::{IngestCursor, IngestSummary};
 
 /// Embedded SQLite store handle owning a configured WAL/FTS5 connection.
 pub struct Store {
@@ -52,13 +54,11 @@ impl Store {
     }
 
     /// Exposes the underlying connection to sibling crate modules.
-    #[allow(dead_code)]
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
     }
 
     /// Exposes a mutable reference to the underlying connection for transactions.
-    #[allow(dead_code)]
     pub(crate) fn conn_mut(&mut self) -> &mut Connection {
         &mut self.conn
     }
