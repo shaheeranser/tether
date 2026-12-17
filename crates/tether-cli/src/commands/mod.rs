@@ -1,6 +1,7 @@
 //! Thin CLI subcommand handlers (`init`, `link`, `head`, `status`).
 
 pub mod head;
+pub mod init;
 pub mod link;
 pub mod status;
 

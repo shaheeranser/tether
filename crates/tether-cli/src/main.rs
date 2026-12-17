@@ -1,3 +1,202 @@
 //! Thin CLI and read-only stdio MCP shim binary (`tether`).
 
-fn main() {}
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use tether_cli::adapters::InjectionMode;
+use tether_cli::client::{DaemonClient, default_socket_path};
+use tether_cli::commands::CommandError;
+use tether_cli::commands::head::{HeadFormat, run_head};
+use tether_cli::commands::init::{InitOptions, render_init, run_init};
+use tether_cli::commands::link::run_link;
+use tether_cli::commands::status::{render_status, run_status};
+use tracing_subscriber::EnvFilter;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "tether",
+    version,
+    about = "Thin CLI and read-only stdio MCP shim for the Tether local context engine"
+)]
+struct Cli {
+    /// Override the `tetherd` Unix domain socket path.
+    #[arg(long, global = true)]
+    socket: Option<PathBuf>,
+
+    /// Override the working directory used to resolve the git worktree.
+    #[arg(long, global = true)]
+    path: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Initialize Tether excludes and turn-1 harness enforcement in the current git repo.
+    Init {
+        /// Optional pre-repo global session ID to link to this repository.
+        #[arg(long)]
+        link: Option<String>,
+
+        /// Explicit harness IDs to configure (auto-detects when omitted).
+        #[arg(long = "harness")]
+        harnesses: Vec<String>,
+
+        /// Turn-1 injection mode (`auto` follows OD-02 per-harness defaults).
+        #[arg(long, value_enum, default_value_t = CliInjectionMode::Auto)]
+        mode: CliInjectionMode,
+    },
+    /// Link a global session ID to the current git repository.
+    Link {
+        /// Session ID to bind to the current project.
+        session_id: String,
+    },
+    /// Print compiled `.tether/HEAD.md` for the current branch (with offline disk fallback).
+    Head {
+        /// Output envelope format for runtime hooks.
+        #[arg(long, value_enum, default_value_t = CliHeadFormat::Plain)]
+        format: CliHeadFormat,
+
+        /// Shorthand for `--format json`.
+        #[arg(long)]
+        json: bool,
+
+        /// Optional branch override passed to `tetherd`.
+        #[arg(long)]
+        branch: Option<String>,
+    },
+    /// Show `tetherd` health, indexed counts, active branch, and detected harness adapters.
+    Status,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliInjectionMode {
+    Auto,
+    HookOnly,
+    RuleOnly,
+    Both,
+}
+
+impl From<CliInjectionMode> for InjectionMode {
+    fn from(value: CliInjectionMode) -> Self {
+        match value {
+            CliInjectionMode::Auto => Self::Auto,
+            CliInjectionMode::HookOnly => Self::HookOnly,
+            CliInjectionMode::RuleOnly => Self::RuleOnly,
+            CliInjectionMode::Both => Self::Both,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliHeadFormat {
+    Plain,
+    Json,
+    Claude,
+    Copilot,
+    Gemini,
+    Cursor,
+}
+
+impl From<CliHeadFormat> for HeadFormat {
+    fn from(value: CliHeadFormat) -> Self {
+        match value {
+            CliHeadFormat::Plain => Self::Plain,
+            CliHeadFormat::Json => Self::Json,
+            CliHeadFormat::Claude => Self::Claude,
+            CliHeadFormat::Copilot => Self::Copilot,
+            CliHeadFormat::Gemini => Self::Gemini,
+            CliHeadFormat::Cursor => Self::Cursor,
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    init_stderr_tracing();
+
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            tracing::error!(error = %err, "command failed");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<(), CommandError> {
+    let socket_path = cli
+        .socket
+        .or_else(default_socket_path)
+        .ok_or(CommandError::MissingSocketPath)?;
+    let cwd = match cli.path {
+        Some(path) => path,
+        None => std::env::current_dir()?,
+    };
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let client = DaemonClient::new(socket_path);
+    let mut stdout = io::stdout().lock();
+
+    match cli.command {
+        Commands::Init {
+            link,
+            harnesses,
+            mode,
+        } => {
+            let report = run_init(
+                &client,
+                &cwd,
+                home.as_deref(),
+                &InitOptions {
+                    link_session_id: link,
+                    harnesses,
+                    mode: mode.into(),
+                },
+            )?;
+            stdout.write_all(render_init(&report).as_bytes())?;
+        }
+        Commands::Link { session_id } => {
+            let result = run_link(&client, &cwd, &session_id)?;
+            if result.linked {
+                writeln!(
+                    stdout,
+                    "linked session {} to {}",
+                    result.session_id, result.project_id
+                )?;
+            } else {
+                writeln!(stdout, "session {} not found", result.session_id)?;
+            }
+        }
+        Commands::Head {
+            format,
+            json,
+            branch,
+        } => {
+            let effective_format = if json {
+                HeadFormat::Json
+            } else {
+                format.into()
+            };
+            let output = run_head(&client, &cwd, branch, effective_format)?;
+            stdout.write_all(output.rendered.as_bytes())?;
+        }
+        Commands::Status => {
+            let report = run_status(&client, &cwd, home.as_deref())?;
+            stdout.write_all(render_status(&report).as_bytes())?;
+        }
+    }
+    stdout.flush()?;
+    Ok(())
+}
+
+fn init_stderr_tracing() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
+    let _ = tracing_subscriber::fmt()
+        .with_writer(io::stderr)
+        .with_env_filter(filter)
+        .with_target(false)
+        .try_init();
+}
