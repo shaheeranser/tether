@@ -16,6 +16,9 @@ Thank you for your interest in contributing to Tether.
 
 ## Local setup
 
+Prerequisites: Rust 1.88+ (Edition 2024), Git, and optionally Node.js 18+ for
+the WebExtension tests under `bridges/browser-ext/`.
+
 Activate the repository Git hooks once per clone:
 
 ```sh
@@ -30,8 +33,9 @@ Run the full verification gate before opening a pull request:
 
 This enforces crate dependency boundaries, bans `.unwrap()`/`.expect()` in
 non-test runtime code, and runs `cargo fmt --all -- --check`,
-`cargo clippy --workspace --all-targets -- -D warnings`, and
-`cargo test --workspace`.
+`cargo clippy --workspace --all-targets -- -D warnings`,
+`cargo test --workspace`, and `node --test bridges/browser-ext/tests/*.test.js`
+(when Node.js is available).
 
 ## Adding a harness adapter
 
