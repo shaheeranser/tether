@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""L3 headless canary suite verifying Turn-1 injection, read-only MCP recall,
+branch-lineage isolation, and zero-write invariants.
+
+Runs deterministically against a seeded tempdir repo + live tetherd + tether mcp.
+Pass --detect-harnesses to also report installed local CLI coding harnesses.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+CANARY_MAIN = "CANARY_MAIN_ALPHA_7741"
+CANARY_WEB = "CANARY_WEB_BRAVO_8852"
+CANARY_SIBLING = "CANARY_SIBLING_SECRET_9963"
+
+CLI_HARNESSES = ("claude", "codex", "opencode", "copilot", "gemini", "commandcode", "aider")
+
+
+def find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def post_ingest(port: int, token: str, payload: dict) -> None:
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/ingest",
+        data=data,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+            "Origin": "chrome-extension://tether-l3-canary",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        assert resp.status == 200, f"ingest HTTP {resp.status}"
+
+
+def mcp_roundtrip(tether: Path, sock: Path, repo: Path) -> dict:
+    proc = subprocess.Popen(
+        [str(tether), "--socket", str(sock), "mcp"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    try:
+        def send(msg: dict) -> None:
+            proc.stdin.write(json.dumps(msg) + "\n")
+            proc.stdin.flush()
+
+        def recv() -> dict:
+            line = proc.stdout.readline()
+            assert line, f"unexpected EOF from tether mcp (stderr={proc.stderr.read() if proc.stderr else ''})"
+            return json.loads(line)
+
+        send({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "tether-l3-canary", "version": "1.0"},
+            },
+        })
+        init_resp = recv()
+        assert "result" in init_resp, f"MCP initialize failed: {init_resp}"
+        send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+
+        # 1. Zero-write invariant check: tools/list must expose strictly two read-only tools.
+        send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        tools_resp = recv()
+        tool_names = sorted(t["name"] for t in tools_resp["result"]["tools"])
+        assert tool_names == ["tether_get_turns", "tether_search"], f"unexpected MCP tools: {tool_names}"
+
+        # 2. Search for main canary -> must hit.
+        send({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "tether_search",
+                "arguments": {"query": CANARY_MAIN, "project_path": str(repo)},
+            },
+        })
+        main_search = recv()
+        main_text = json.dumps(main_search)
+        assert CANARY_MAIN in main_text, f"main canary missing from search: {main_text}"
+
+        # 3. Search for sibling branch canary on main -> must NOT leak.
+        send({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "tether_search",
+                "arguments": {"query": CANARY_SIBLING, "project_path": str(repo), "branch": "main"},
+            },
+        })
+        sib_search = recv()
+        sib_text = json.dumps(sib_search)
+        assert CANARY_SIBLING not in sib_text, f"sibling canary leaked onto main: {sib_text}"
+
+        # 4. get_turns on linked web session -> must return CANARY_WEB.
+        send({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "tether_get_turns",
+                "arguments": {"session_id": "chatgpt-web:canary-web-1"},
+            },
+        })
+        web_turns = recv()
+        web_text = json.dumps(web_turns)
+        assert CANARY_WEB in web_text, f"linked web canary missing from get_turns: {web_text}"
+
+        return {
+            "tools": tool_names,
+            "main_recall": True,
+            "sibling_isolated": True,
+            "web_recall": True,
+        }
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run L3 Tether agent canary checks.")
+    parser.add_argument("--detect-harnesses", action="store_true")
+    args = parser.parse_args()
+
+    tetherd = ROOT / "target/debug/tetherd"
+    tether = ROOT / "target/debug/tether"
+    if not tetherd.exists() or not tether.exists():
+        subprocess.run(["cargo", "build", "--workspace"], cwd=ROOT, check=True)
+
+    with tempfile.TemporaryDirectory(prefix="tether-l3-canary-") as tmp_str:
+        tmp = Path(tmp_str)
+        repo = tmp / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "canary@example.com"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Canary"], check=True)
+        (repo / "README.md").write_text("canary\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, stdout=subprocess.DEVNULL)
+
+        claude_logs = tmp / "claude-logs"
+        claude_logs.mkdir()
+        (claude_logs / "main.jsonl").write_text(
+            json.dumps({
+                "type": "user",
+                "sessionId": "canary-main-1",
+                "cwd": str(repo),
+                "gitBranch": "main",
+                "timestamp": "2026-12-17T10:00:00Z",
+                "message": {"role": "user", "content": f"Remember {CANARY_MAIN}"},
+            }) + "\n",
+            encoding="utf-8",
+        )
+        (claude_logs / "sibling.jsonl").write_text(
+            json.dumps({
+                "type": "user",
+                "sessionId": "canary-sib-1",
+                "cwd": str(repo),
+                "gitBranch": "feat/unmerged-sibling",
+                "timestamp": "2026-12-17T10:01:00Z",
+                "message": {"role": "user", "content": f"Secret {CANARY_SIBLING}"},
+            }) + "\n",
+            encoding="utf-8",
+        )
+
+        db_path = tmp / "tether.db"
+        sock_path = tmp / "tetherd.sock"
+        token_path = tmp / "ingest.token"
+        port = find_free_port()
+
+        daemon = subprocess.Popen(
+            [
+                str(tetherd),
+                "--db", str(db_path),
+                "--socket", str(sock_path),
+                "--http-port", str(port),
+                "--token-path", str(token_path),
+                "--worktree", str(repo),
+                "--watch-root", f"claude-code={claude_logs}",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            for _ in range(100):
+                if sock_path.exists() and token_path.exists():
+                    break
+                time.sleep(0.05)
+
+            token = token_path.read_text(encoding="utf-8").strip()
+            post_ingest(port, token, {
+                "surface": "chatgpt-web",
+                "external_id": "canary-web-1",
+                "title": "Web Canary",
+                "turns": [{"role": "user", "content": f"Pre-repo {CANARY_WEB}"}],
+            })
+
+            # Init repo with Antigravity + Claude Code and link web session.
+            subprocess.run(
+                [
+                    str(tether), "--socket", str(sock_path), "--path", str(repo),
+                    "init", "--harness", "claude-code", "--harness", "antigravity",
+                    "--link", "chatgpt-web:canary-web-1",
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+
+            # Turn-1 hook injection check.
+            head_out = subprocess.check_output(
+                [str(tether), "--socket", str(sock_path), "--path", str(repo), "head", "--format", "claude"],
+                text=True,
+                timeout=5,
+            )
+            assert CANARY_MAIN in head_out, f"main canary missing from Turn-1 head: {head_out}"
+            assert CANARY_SIBLING not in head_out, f"sibling canary leaked into Turn-1 head: {head_out}"
+
+            # Read-only MCP & branch isolation checks.
+            mcp_result = mcp_roundtrip(tether, sock_path, repo)
+
+            report = {
+                "turn1_injection": True,
+                "turn1_sibling_isolated": True,
+                "mcp": mcp_result,
+            }
+            if args.detect_harnesses:
+                report["installed_harnesses"] = [h for h in CLI_HARNESSES if shutil.which(h)]
+
+            print(json.dumps(report, indent=2))
+        finally:
+            daemon.terminate()
+            try:
+                daemon.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                daemon.kill()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
