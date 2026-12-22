@@ -160,7 +160,14 @@ fn flush_pending(
 ) {
     let files = std::mem::take(pending_files);
     for (surface_id, path) in files {
-        if let Err(err) = pipeline.ingest_file(&surface_id, &path) {
+        let result = if surface_id == "opencode"
+            && path.extension().and_then(|e| e.to_str()) == Some("db")
+        {
+            pipeline.ingest_opencode_db(&path)
+        } else {
+            pipeline.ingest_file(&surface_id, &path)
+        };
+        if let Err(err) = result {
             tracing::warn!(
                 surface = %surface_id,
                 path = %path.display(),
@@ -202,6 +209,9 @@ fn resolve_watch_target(
         && ws.is_file()
     {
         return Some(ws);
+    }
+    if surface_id == "opencode" && path.extension().and_then(|e| e.to_str()) == Some("db") {
+        return Some(path.to_path_buf());
     }
     None
 }

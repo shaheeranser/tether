@@ -11,7 +11,7 @@ use tether_core::{BranchLease, Project, Session, TokenBudget};
 use tether_parsers::{ParseError, ParserRegistry, StorageFormat};
 use tether_store::{
     BranchLineage, DEFAULT_RECENT_TURNS_LIMIT, DEFAULT_SESSIONS_LIMIT, HeadSnapshotQuery,
-    IngestCursor, Store, StoreError,
+    IngestCursor, Store, StoreError, read_codex_thread_meta, read_opencode_snapshot,
 };
 use thiserror::Error;
 
@@ -146,21 +146,34 @@ impl Pipeline {
         let created_at = batch.session_meta.created_at.unwrap_or(now);
         let updated_at = batch.session_meta.updated_at.unwrap_or(created_at);
 
+        let mut branch = batch.session_meta.branch;
+        let mut worktree_path = batch.session_meta.worktree_path;
+        if surface_id == "codex" && (branch.is_none() || worktree_path.is_none()) {
+            let state_db = find_codex_state_db(path);
+            if let Some(meta) = state_db
+                .as_deref()
+                .and_then(|db| read_codex_thread_meta(db, &external_id).ok().flatten())
+            {
+                if branch.is_none() {
+                    branch = meta.git_branch;
+                }
+                if worktree_path.is_none() {
+                    worktree_path = meta.cwd;
+                }
+            }
+        }
+
         let mut store = self.store.lock().map_err(|_| PipelineError::LockPoisoned)?;
 
-        let project_id = resolve_or_register_project(
-            &mut store,
-            batch.session_meta.worktree_path.as_deref(),
-            now,
-        );
+        let project_id = resolve_or_register_project(&mut store, worktree_path.as_deref(), now);
 
         let session = Session {
             session_id: format!("{surface_id}:{external_id}"),
             project_id,
             surface: surface_id.to_string(),
             external_id,
-            branch: batch.session_meta.branch,
-            worktree_path: batch.session_meta.worktree_path,
+            branch,
+            worktree_path,
             title: batch.session_meta.title,
             created_at,
             updated_at,
@@ -179,7 +192,7 @@ impl Pipeline {
         Ok(summary.turns_written)
     }
 
-    /// Scans a configured harness watch root and ingests any matching transcript files.
+    /// Scans a configured harness watch root and ingests any matching transcript files or SQLite DBs.
     pub fn scan_watch_root(&self, watch_root: &WatchRootConfig) -> usize {
         let Some(adapter) = self.registry.get(&watch_root.surface_id) else {
             return 0;
@@ -187,6 +200,20 @@ impl Pipeline {
         let format = adapter.capability().format;
         if !watch_root.root.exists() {
             return 0;
+        }
+        if format == StorageFormat::Sqlite && watch_root.surface_id == "opencode" {
+            match self.ingest_opencode_db(&watch_root.root) {
+                Ok(written) => return written,
+                Err(err) => {
+                    tracing::warn!(
+                        surface = "opencode",
+                        path = %watch_root.root.display(),
+                        error = %err,
+                        "skipping unreadable opencode.db"
+                    );
+                    return 0;
+                }
+            }
         }
 
         let mut files = Vec::new();
@@ -281,9 +308,128 @@ impl Pipeline {
         Ok(head_path)
     }
 
+    /// Reads OpenCode `opencode.db` read-only and ingests v2-primary / v1-fallback sessions (`OD-05`).
+    pub fn ingest_opencode_db(&self, db_path: &Path) -> Result<usize, PipelineError> {
+        let snap = read_opencode_snapshot(db_path)?;
+        let dump = tether_parsers::opencode::OpenCodeDump {
+            sessions_v2: snap
+                .sessions_v2
+                .into_iter()
+                .map(|s| tether_parsers::opencode::OpenCodeSessionRow {
+                    id: s.id,
+                    directory: s.directory,
+                    title: s.title,
+                    time_created: s.time_created,
+                    time_updated: s.time_updated,
+                })
+                .collect(),
+            messages_v2: snap
+                .messages_v2
+                .into_iter()
+                .map(|m| tether_parsers::opencode::OpenCodeMessageV2Row {
+                    id: m.id,
+                    session_id: m.session_id,
+                    msg_type: m.msg_type,
+                    seq: m.seq,
+                    time_created: m.time_created,
+                    time_updated: m.time_updated,
+                    data: m.data,
+                })
+                .collect(),
+            parts_v2: snap
+                .parts_v2
+                .into_iter()
+                .map(|p| tether_parsers::opencode::OpenCodePartV2Row {
+                    message_id: p.message_id,
+                    session_id: p.session_id,
+                    ordinal: p.ordinal,
+                    part_type: p.part_type,
+                    call_id: p.call_id,
+                    time_created: p.time_created,
+                    time_updated: p.time_updated,
+                    data: p.data,
+                })
+                .collect(),
+            sessions_v1: snap
+                .sessions_v1
+                .into_iter()
+                .map(|s| tether_parsers::opencode::OpenCodeSessionRow {
+                    id: s.id,
+                    directory: s.directory,
+                    title: s.title,
+                    time_created: s.time_created,
+                    time_updated: s.time_updated,
+                })
+                .collect(),
+            messages_v1: snap
+                .messages_v1
+                .into_iter()
+                .map(|m| tether_parsers::opencode::OpenCodeMessageV1Row {
+                    id: m.id,
+                    session_id: m.session_id,
+                    time_created: m.time_created,
+                    time_updated: m.time_updated,
+                    data: m.data,
+                })
+                .collect(),
+            parts_v1: snap
+                .parts_v1
+                .into_iter()
+                .map(|p| tether_parsers::opencode::OpenCodePartV1Row {
+                    id: p.id,
+                    message_id: p.message_id,
+                    session_id: p.session_id,
+                    time_created: p.time_created,
+                    time_updated: p.time_updated,
+                    data: p.data,
+                })
+                .collect(),
+        };
+        let batches = tether_parsers::opencode::parse_dump(&dump)?;
+        let now = unix_now_secs();
+        let mut store = self.store.lock().map_err(|_| PipelineError::LockPoisoned)?;
+        let mut total_written = 0usize;
+        for batch in batches {
+            let Some(external_id) = batch.session_meta.external_id.clone() else {
+                continue;
+            };
+            let project_id = resolve_or_register_project(
+                &mut store,
+                batch.session_meta.worktree_path.as_deref(),
+                now,
+            );
+            let created_at = batch.session_meta.created_at.unwrap_or(now);
+            let updated_at = batch.session_meta.updated_at.unwrap_or(created_at);
+            let session = Session {
+                session_id: format!("opencode:{external_id}"),
+                project_id,
+                surface: "opencode".to_string(),
+                external_id,
+                branch: batch.session_meta.branch,
+                worktree_path: batch.session_meta.worktree_path,
+                title: batch.session_meta.title,
+                created_at,
+                updated_at,
+            };
+            let summary = store.ingest_turns_with_cursor(&session, &batch.turns, None)?;
+            total_written += summary.turns_written;
+        }
+        Ok(total_written)
+    }
+
+    /// Prunes expired sibling worktree leases older than `max_age_secs`.
+    pub fn prune_stale_leases(&self, max_age_secs: i64) -> usize {
+        let cutoff = unix_now_secs().saturating_sub(max_age_secs);
+        let Ok(mut store) = self.store.lock() else {
+            return 0;
+        };
+        store.prune_stale_leases(cutoff).unwrap_or(0)
+    }
+
     /// Refreshes every registered worktree, logging warnings for corrupt or missing worktrees
     /// without aborting the daemon (`design.md` §4).
     pub fn refresh_all_worktrees(&self) {
+        let _ = self.prune_stale_leases(86_400);
         for wt in self.worktrees() {
             if let Err(err) = self.refresh_worktree(&wt) {
                 tracing::warn!(
@@ -437,6 +583,18 @@ fn resolve_or_register_project(
     } else {
         None
     }
+}
+
+fn find_codex_state_db(rollout_path: &Path) -> Option<PathBuf> {
+    for ancestor in rollout_path.ancestors() {
+        if ancestor.file_name().and_then(|n| n.to_str()) == Some(".codex") {
+            let candidate = ancestor.join("state_5.sqlite");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 fn metadata_mtime_ns(meta: &fs::Metadata) -> i64 {
