@@ -10,7 +10,7 @@ use std::time::Duration;
 use clap::Parser;
 use tether_daemon::config::{
     DEFAULT_DEBOUNCE_MS, DEFAULT_HTTP_PORT, DaemonConfig, WatchRootConfig, WorktreeWatchConfig,
-    load_or_create_ingest_token, render_systemd_user_unit,
+    default_worktrees_path, load_or_create_ingest_token, load_worktrees, render_systemd_user_unit,
 };
 use tether_daemon::http::{HttpState, bind_http_listener, build_router, serve_http};
 use tether_daemon::pipeline::Pipeline;
@@ -164,9 +164,25 @@ async fn run_daemon(config: DaemonConfig) -> Result<(), Box<dyn std::error::Erro
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (ingest_tx, ingest_rx) = mpsc::channel::<()>(INGEST_NOTIFY_CAPACITY);
 
-    let rpc_ctx = Arc::new(RpcContext::new(Arc::clone(&store)));
+    let worktrees_path = default_worktrees_path();
+    let mut initial_worktrees = worktrees_path
+        .as_deref()
+        .map(load_worktrees)
+        .unwrap_or_default();
+    for wt in &config.worktrees {
+        if !initial_worktrees
+            .iter()
+            .any(|existing| existing.worktree_path == wt.worktree_path)
+        {
+            initial_worktrees.push(wt.clone());
+        }
+    }
+
+    let pipeline = Arc::new(Pipeline::new(Arc::clone(&store), initial_worktrees));
+    let rpc_ctx = Arc::new(
+        RpcContext::new(Arc::clone(&store)).with_pipeline(Arc::clone(&pipeline), worktrees_path),
+    );
     let http_state = HttpState::new(Arc::clone(&store), bearer_token, Some(ingest_tx));
-    let pipeline = Arc::new(Pipeline::new(Arc::clone(&store), config.worktrees.clone()));
 
     let uds_task = tokio::spawn(serve_uds(uds_listener, rpc_ctx, shutdown_rx.clone()));
     let http_task = tokio::spawn(serve_http(

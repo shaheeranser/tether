@@ -15,6 +15,7 @@ pub enum RpcMethod {
     Head,
     Status,
     Link,
+    RegisterWorktree,
 }
 
 /// Parameters for the `head` RPC method.
@@ -53,6 +54,31 @@ pub struct StatusResult {
 pub struct LinkParams {
     pub session_id: String,
     pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
+}
+
+/// Rule-projection file registration persisted by `tetherd` for a worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectionRegistration {
+    pub relative_path: String,
+    pub target: String,
+}
+
+/// Parameters for the `register_worktree` RPC method.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisterWorktreeParams {
+    pub worktree_path: String,
+    #[serde(default)]
+    pub projections: Vec<ProjectionRegistration>,
+}
+
+/// Result payload for the `register_worktree` RPC method.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisterWorktreeResult {
+    pub registered: bool,
+    pub worktree_path: String,
+    pub projections: usize,
 }
 
 /// Result payload for the `link` RPC method.
@@ -72,6 +98,7 @@ pub enum RpcCall {
     Head(HeadParams),
     Status(StatusParams),
     Link(LinkParams),
+    RegisterWorktree(RegisterWorktreeParams),
 }
 
 impl RpcCall {
@@ -83,6 +110,7 @@ impl RpcCall {
             Self::Head(_) => RpcMethod::Head,
             Self::Status(_) => RpcMethod::Status,
             Self::Link(_) => RpcMethod::Link,
+            Self::RegisterWorktree(_) => RpcMethod::RegisterWorktree,
         }
     }
 }
@@ -217,6 +245,17 @@ mod tests {
                 call: RpcCall::Link(LinkParams {
                     session_id: "sess-global".to_string(),
                     project_id: "proj-1".to_string(),
+                    worktree_path: Some("/workspace/tether".to_string()),
+                }),
+            },
+            RpcRequest {
+                id: 6,
+                call: RpcCall::RegisterWorktree(RegisterWorktreeParams {
+                    worktree_path: "/workspace/tether".to_string(),
+                    projections: vec![ProjectionRegistration {
+                        relative_path: ".agents/rules/tether-head.md".to_string(),
+                        target: "antigravity".to_string(),
+                    }],
                 }),
             },
         ];
@@ -227,6 +266,7 @@ mod tests {
             RpcMethod::Head,
             RpcMethod::Status,
             RpcMethod::Link,
+            RpcMethod::RegisterWorktree,
         ];
 
         for (request, expected_method) in requests.iter().zip(expected_methods) {

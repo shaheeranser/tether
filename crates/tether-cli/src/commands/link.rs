@@ -18,6 +18,7 @@ pub fn run_link(
     let result = client.link(LinkParams {
         session_id: session_id.to_string(),
         project_id: worktree.project_id,
+        worktree_path: Some(worktree.worktree_root.to_string_lossy().into_owned()),
     })?;
     Ok(result)
 }

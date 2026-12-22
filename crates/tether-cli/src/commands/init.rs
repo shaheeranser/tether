@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use tether_core::{HeadParams, LinkParams};
+use tether_core::{HeadParams, LinkParams, ProjectionRegistration, RegisterWorktreeParams};
 
 use crate::adapters::{AdapterRegistry, ApplyReport, InjectionMode};
 use crate::client::DaemonClient;
@@ -54,10 +54,27 @@ pub fn run_init(
 
     let exclude_updated = ensure_info_exclude(&worktree.git_common_dir, &exclude_patterns)?;
 
+    let wt_root_str = worktree.worktree_root.to_string_lossy().into_owned();
+    let projections: Vec<ProjectionRegistration> = exclude_patterns
+        .iter()
+        .skip(1)
+        .map(|rel| ProjectionRegistration {
+            relative_path: rel.clone(),
+            target: infer_projection_target(rel).to_string(),
+        })
+        .collect();
+    if let Err(err) = client.register_worktree(RegisterWorktreeParams {
+        worktree_path: wt_root_str.clone(),
+        projections,
+    }) && !err.is_daemon_unavailable()
+    {
+        tracing::warn!(error = %err, "failed to register worktree with tetherd");
+    }
+
     let mut daemon_synced = false;
     match client.head(HeadParams {
         project_path: None,
-        worktree_path: Some(worktree.worktree_root.to_string_lossy().into_owned()),
+        worktree_path: Some(wt_root_str.clone()),
         branch: None,
     }) {
         Ok(head) => {
@@ -81,6 +98,7 @@ pub fn run_init(
         let res = client.link(LinkParams {
             session_id: session_id.clone(),
             project_id: worktree.project_id.clone(),
+            worktree_path: Some(wt_root_str),
         })?;
         Some((res.session_id, res.linked))
     } else {
@@ -97,6 +115,20 @@ pub fn run_init(
         daemon_synced,
         linked_session,
     })
+}
+
+fn infer_projection_target(rel_path: &str) -> &'static str {
+    if rel_path.contains(".agents/rules/") {
+        "antigravity"
+    } else if rel_path.contains(".cursor/rules/") {
+        "cursor"
+    } else if rel_path.contains(".kiro/steering/") {
+        "kiro"
+    } else if rel_path.contains(".github/instructions/") {
+        "copilot"
+    } else {
+        "plain"
+    }
 }
 
 /// Renders a concise human-readable summary of [`InitReport`] for `stdout`.
@@ -219,7 +251,7 @@ mod tests {
         let sock = dir.path().join("tetherd.sock");
         let listener = UnixListener::bind(&sock)?;
         let server = thread::spawn(move || {
-            for _ in 0..2 {
+            for _ in 0..3 {
                 let Ok((stream, _)) = listener.accept() else {
                     break;
                 };
@@ -229,6 +261,14 @@ mod tests {
                     && let Ok(req) = decode_frame::<RpcRequest>(&line)
                 {
                     let resp = match req.call {
+                        RpcCall::RegisterWorktree(params) => RpcResponse::ok(
+                            req.id,
+                            &tether_core::RegisterWorktreeResult {
+                                registered: true,
+                                worktree_path: params.worktree_path,
+                                projections: params.projections.len(),
+                            },
+                        ),
                         RpcCall::Head(_) => RpcResponse::ok(
                             req.id,
                             &HeadResult {

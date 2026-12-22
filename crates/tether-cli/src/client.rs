@@ -116,6 +116,14 @@ impl DaemonClient {
         self.call_sync(RpcCall::Link(params))
     }
 
+    /// Calls `register_worktree` synchronously over UDS.
+    pub fn register_worktree(
+        &self,
+        params: tether_core::RegisterWorktreeParams,
+    ) -> Result<tether_core::RegisterWorktreeResult, ClientError> {
+        self.call_sync(RpcCall::RegisterWorktree(params))
+    }
+
     /// Calls `search` synchronously over UDS.
     pub fn search(&self, args: TetherSearchArgs) -> Result<TetherSearchResult, ClientError> {
         self.call_sync(RpcCall::Search(args))
@@ -404,6 +412,17 @@ mod tests {
                         .unwrap_or_else(|e| {
                             RpcResponse::err(req.id, ErrorCode::Internal, e.to_string())
                         }),
+                        RpcCall::RegisterWorktree(params) => RpcResponse::ok(
+                            req.id,
+                            &tether_core::RegisterWorktreeResult {
+                                registered: true,
+                                worktree_path: params.worktree_path,
+                                projections: params.projections.len(),
+                            },
+                        )
+                        .unwrap_or_else(|e| {
+                            RpcResponse::err(req.id, ErrorCode::Internal, e.to_string())
+                        }),
                     },
                     Err(err) => RpcResponse::err(0, ErrorCode::InvalidRequest, err.to_string()),
                 };
@@ -454,6 +473,7 @@ mod tests {
         let link = client.link(LinkParams {
             session_id: "sess-1".to_string(),
             project_id: "proj-1".to_string(),
+            worktree_path: None,
         })?;
         assert!(link.linked);
 

@@ -29,6 +29,108 @@ pub struct ProjectionSpec {
     pub target: RuleProjectionTarget,
 }
 
+/// Serializable representation of a persisted worktree registration (`worktrees.json`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct PersistedProjection {
+    relative_path: String,
+    target: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct PersistedWorktree {
+    worktree_path: PathBuf,
+    #[serde(default)]
+    projections: Vec<PersistedProjection>,
+}
+
+/// Resolves the default persisted worktrees registry path (`~/.config/tether/worktrees.json`).
+pub fn default_worktrees_path() -> Option<PathBuf> {
+    let xdg_config = std::env::var("XDG_CONFIG_HOME").ok();
+    let home = std::env::var("HOME").ok();
+    if let Some(config_home) = xdg_config.filter(|s| !s.is_empty()) {
+        return Some(
+            PathBuf::from(config_home)
+                .join("tether")
+                .join("worktrees.json"),
+        );
+    }
+    let home = home.filter(|h| !h.is_empty())?;
+    Some(
+        PathBuf::from(home)
+            .join(".config")
+            .join("tether")
+            .join("worktrees.json"),
+    )
+}
+
+/// Maps a wire projection target name to [`RuleProjectionTarget`].
+pub fn parse_projection_target(name: &str) -> RuleProjectionTarget {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "antigravity" => RuleProjectionTarget::Antigravity,
+        "cursor" => RuleProjectionTarget::Cursor,
+        "kiro" => RuleProjectionTarget::Kiro,
+        "copilot" => RuleProjectionTarget::Copilot,
+        _ => RuleProjectionTarget::Plain,
+    }
+}
+
+/// Returns the canonical wire name for a [`RuleProjectionTarget`].
+pub const fn projection_target_name(target: RuleProjectionTarget) -> &'static str {
+    match target {
+        RuleProjectionTarget::Antigravity => "antigravity",
+        RuleProjectionTarget::Cursor => "cursor",
+        RuleProjectionTarget::Kiro => "kiro",
+        RuleProjectionTarget::Copilot => "copilot",
+        RuleProjectionTarget::Plain => "plain",
+    }
+}
+
+/// Loads persisted worktree registrations from `path` (returns empty on missing file).
+pub fn load_worktrees(path: &Path) -> Vec<WorktreeWatchConfig> {
+    let Ok(text) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(items) = serde_json::from_str::<Vec<PersistedWorktree>>(&text) else {
+        tracing::warn!(path = %path.display(), "ignoring unreadable worktrees registry");
+        return Vec::new();
+    };
+    items
+        .into_iter()
+        .map(|item| WorktreeWatchConfig {
+            worktree_path: item.worktree_path,
+            projections: item
+                .projections
+                .into_iter()
+                .map(|p| ProjectionSpec {
+                    relative_path: p.relative_path,
+                    target: parse_projection_target(&p.target),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// Atomically saves registered worktrees to `path`.
+pub fn save_worktrees(path: &Path, worktrees: &[WorktreeWatchConfig]) -> io::Result<()> {
+    let items: Vec<PersistedWorktree> = worktrees
+        .iter()
+        .map(|wt| PersistedWorktree {
+            worktree_path: wt.worktree_path.clone(),
+            projections: wt
+                .projections
+                .iter()
+                .map(|p| PersistedProjection {
+                    relative_path: p.relative_path.clone(),
+                    target: projection_target_name(p.target).to_string(),
+                })
+                .collect(),
+        })
+        .collect();
+    let encoded = serde_json::to_string_pretty(&items)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    write_atomic_with_mode(path, format!("{encoded}\n").as_bytes(), 0o600)
+}
+
 /// Registered git worktree managed by `tetherd`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeWatchConfig {

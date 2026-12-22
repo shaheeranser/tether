@@ -296,6 +296,7 @@ fn link_rpc_upserts_project_before_linking_new_repo() -> Result<(), Box<dyn std:
         call: RpcCall::Link(LinkParams {
             session_id: "chatgpt-web:abc".to_string(),
             project_id: wt.project_id,
+            worktree_path: Some(repo.to_string_lossy().into_owned()),
         }),
     };
     let link_line = encode_frame(&link_req)?;

@@ -49,7 +49,7 @@ pub enum PipelineError {
 pub struct Pipeline {
     store: Arc<Mutex<Store>>,
     registry: ParserRegistry,
-    worktrees: Vec<WorktreeWatchConfig>,
+    worktrees: Mutex<Vec<WorktreeWatchConfig>>,
 }
 
 impl Pipeline {
@@ -58,13 +58,33 @@ impl Pipeline {
         Self {
             store,
             registry: ParserRegistry::with_defaults(),
-            worktrees,
+            worktrees: Mutex::new(worktrees),
         }
     }
 
-    /// Returns the configured worktrees managed by this pipeline.
-    pub fn worktrees(&self) -> &[WorktreeWatchConfig] {
-        &self.worktrees
+    /// Returns a snapshot of the configured worktrees managed by this pipeline.
+    pub fn worktrees(&self) -> Vec<WorktreeWatchConfig> {
+        self.worktrees
+            .lock()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
+    }
+
+    /// Dynamically registers or updates a worktree and its rule projections.
+    pub fn register_worktree(&self, wt_config: WorktreeWatchConfig) -> Result<(), PipelineError> {
+        let mut guard = self
+            .worktrees
+            .lock()
+            .map_err(|_| PipelineError::LockPoisoned)?;
+        if let Some(existing) = guard
+            .iter_mut()
+            .find(|w| w.worktree_path == wt_config.worktree_path)
+        {
+            existing.projections = wt_config.projections;
+        } else {
+            guard.push(wt_config);
+        }
+        Ok(())
     }
 
     /// Incrementally parses and ingests a single harness transcript file.
@@ -264,8 +284,8 @@ impl Pipeline {
     /// Refreshes every registered worktree, logging warnings for corrupt or missing worktrees
     /// without aborting the daemon (`design.md` §4).
     pub fn refresh_all_worktrees(&self) {
-        for wt in &self.worktrees {
-            if let Err(err) = self.refresh_worktree(wt) {
+        for wt in self.worktrees() {
+            if let Err(err) = self.refresh_worktree(&wt) {
                 tracing::warn!(
                     worktree = %wt.worktree_path.display(),
                     error = %err,

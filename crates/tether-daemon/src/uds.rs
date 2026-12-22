@@ -10,9 +10,9 @@ use std::time::Instant;
 
 use tether_compiler::compile_head;
 use tether_core::{
-    ErrorCode, HeadParams, HeadResult, LinkParams, LinkResult, RpcCall, RpcRequest, RpcResponse,
-    StatusResult, TetherGetTurnsArgs, TetherSearchArgs, TetherSearchResult, TokenBudget,
-    decode_frame, encode_frame,
+    ErrorCode, HeadParams, HeadResult, LinkParams, LinkResult, RegisterWorktreeParams,
+    RegisterWorktreeResult, RpcCall, RpcRequest, RpcResponse, StatusResult, TetherGetTurnsArgs,
+    TetherSearchArgs, TetherSearchResult, TokenBudget, decode_frame, encode_frame,
 };
 use tether_store::{
     BranchLineage, DEFAULT_GET_TURNS_LIMIT, DEFAULT_RECENT_TURNS_LIMIT, DEFAULT_SEARCH_LIMIT,
@@ -23,7 +23,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::watch;
 
+use crate::config::{ProjectionSpec, WorktreeWatchConfig, parse_projection_target, save_worktrees};
 use crate::git::inspect_worktree;
+use crate::pipeline::Pipeline;
 
 /// Hard upper bound on a single incoming UDS NDJSON frame (1 MiB).
 const MAX_RPC_LINE_BYTES: usize = 1024 * 1024;
@@ -42,6 +44,8 @@ pub struct RpcContext {
     pub store: Arc<Mutex<Store>>,
     pub started_at: Instant,
     pub version: String,
+    pub pipeline: Option<Arc<Pipeline>>,
+    pub worktrees_path: Option<PathBuf>,
 }
 
 impl RpcContext {
@@ -51,7 +55,20 @@ impl RpcContext {
             store,
             started_at: Instant::now(),
             version: env!("CARGO_PKG_VERSION").to_string(),
+            pipeline: None,
+            worktrees_path: None,
         }
+    }
+
+    /// Attaches a live [`Pipeline`] and optional persistence file for `register_worktree` RPCs.
+    pub fn with_pipeline(
+        mut self,
+        pipeline: Arc<Pipeline>,
+        worktrees_path: Option<PathBuf>,
+    ) -> Self {
+        self.pipeline = Some(pipeline);
+        self.worktrees_path = worktrees_path;
+        self
     }
 }
 
@@ -209,6 +226,7 @@ pub fn dispatch_request(ctx: &RpcContext, request: RpcRequest) -> RpcResponse {
         RpcCall::GetTurns(args) => handle_get_turns(ctx, id, args),
         RpcCall::Head(params) => handle_head(ctx, id, params),
         RpcCall::Link(params) => handle_link(ctx, id, params),
+        RpcCall::RegisterWorktree(params) => handle_register_worktree(ctx, id, params),
     }
 }
 
@@ -361,17 +379,84 @@ fn handle_link(ctx: &RpcContext, id: u64, params: LinkParams) -> RpcResponse {
     let Ok(mut store) = ctx.store.lock() else {
         return RpcResponse::err(id, ErrorCode::Internal, "store lock poisoned");
     };
-    match store.link_session(&params.session_id, &params.project_id) {
+    let mut project_id = params.project_id.clone();
+    if let Some(wt_path) = params.worktree_path.as_deref()
+        && let Ok(info) = inspect_worktree(Path::new(wt_path))
+    {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        let _ = store.upsert_project(&tether_core::Project {
+            project_id: info.project_id.clone(),
+            name: info.repo_name,
+            repo_root: Some(info.git_common_dir.to_string_lossy().into_owned()),
+            default_branch: info.default_branch,
+            created_at: now,
+        });
+        project_id = info.project_id;
+    }
+    match store.link_session(&params.session_id, &project_id) {
         Ok(linked) => encode_ok(
             id,
             &LinkResult {
                 session_id: params.session_id,
-                project_id: params.project_id,
+                project_id,
                 linked,
             },
         ),
         Err(err) => RpcResponse::err(id, ErrorCode::Internal, err.to_string()),
     }
+}
+
+fn handle_register_worktree(
+    ctx: &RpcContext,
+    id: u64,
+    params: RegisterWorktreeParams,
+) -> RpcResponse {
+    let wt_path = PathBuf::from(&params.worktree_path);
+    if !wt_path.is_dir() {
+        return RpcResponse::err(
+            id,
+            ErrorCode::InvalidRequest,
+            format!("worktree path does not exist: {}", params.worktree_path),
+        );
+    }
+    let projections: Vec<ProjectionSpec> = params
+        .projections
+        .into_iter()
+        .map(|p| ProjectionSpec {
+            relative_path: p.relative_path,
+            target: parse_projection_target(&p.target),
+        })
+        .collect();
+    let count = projections.len();
+    let cfg = WorktreeWatchConfig {
+        worktree_path: wt_path,
+        projections,
+    };
+
+    if let Some(pipeline) = &ctx.pipeline {
+        if let Err(err) = pipeline.register_worktree(cfg.clone()) {
+            return RpcResponse::err(id, ErrorCode::Internal, err.to_string());
+        }
+        if let Some(path) = &ctx.worktrees_path
+            && let Err(err) = save_worktrees(path, &pipeline.worktrees())
+        {
+            tracing::warn!(path = %path.display(), error = %err, "failed to persist worktrees.json");
+        }
+        if let Err(err) = pipeline.refresh_worktree(&cfg) {
+            return RpcResponse::err(id, ErrorCode::Internal, err.to_string());
+        }
+    }
+
+    encode_ok(
+        id,
+        &RegisterWorktreeResult {
+            registered: true,
+            worktree_path: params.worktree_path,
+            projections: count,
+        },
+    )
 }
 
 fn encode_ok<T: serde::Serialize>(id: u64, result: &T) -> RpcResponse {
@@ -564,6 +649,7 @@ mod tests {
             call: RpcCall::Link(LinkParams {
                 session_id: "sess-web".to_string(),
                 project_id: worktree.project_id.clone(),
+                worktree_path: None,
             }),
         })?;
         let link_resp = send_rpc(&mut client, &link_req).await?;
