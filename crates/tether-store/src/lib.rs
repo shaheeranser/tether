@@ -1,6 +1,7 @@
 //! Embedded SQLite storage engine for projects, sessions, turns, FTS5 search, and leases.
 
 pub mod error;
+pub mod external;
 pub mod ingest;
 pub mod leases;
 pub mod query;
@@ -12,6 +13,11 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 
 pub use error::StoreError;
+pub use external::{
+    CodexThreadMeta, OpenCodeRawMessageV1, OpenCodeRawMessageV2, OpenCodeRawPartV1,
+    OpenCodeRawPartV2, OpenCodeRawSession, OpenCodeSnapshot, read_codex_thread_meta,
+    read_opencode_snapshot,
+};
 pub use ingest::{IngestCursor, IngestSummary};
 pub use query::{
     BranchLineage, DEFAULT_GET_TURNS_LIMIT, DEFAULT_SEARCH_LIMIT, MAX_GET_TURNS_LIMIT,
