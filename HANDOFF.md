@@ -2,125 +2,71 @@
 
 ## Current state
 
-**Phase 0 (Reference Repository Audit)**, **Phase 1 (Specs, Steering Docs,
-Verification Gates, and Local Discovery Fixtures)**, **Open Decisions
-(`OD-01`..`OD-07`)**, and Milestones **`M00` (`00-scaffolding`)** through
-**`M06` (`06-bridges`)** are implemented and passing `./scripts/check` (**78
-Rust tests + 10 Node WebExtension tests = 88 passing**, zero Clippy warnings,
-zero runtime `.unwrap()`/`.expect()`, 6-crate DAG intact).
+Milestones **`M00` (`00-scaffolding`)** through **`M06` (`06-bridges`)**, plus
+all three integration & automated testing workstreams (**L1**, **L2**, **L3**),
+are implemented and passing `./scripts/check` (**85 Rust tests + 10 Node
+WebExtension tests = 95 passing**, zero Clippy warnings, zero runtime
+`.unwrap()`/`.expect()`, 6-crate DAG intact).
 
-Recent commits on `main` (synced with `origin/main` at `02598a2`):
-- `541a3bc` — Completed `M06` (`bridges/browser-ext/`) and wired offline
-  `node --test` checks into `scripts/check`.
-- `02598a2` — Completed full spec-vs-implementation audit and updated
-  user-facing docs (`README.md`, `bridges/browser-ext/README.md`,
-  `CONTRIBUTING.md`) with build/install/run instructions, MCP snippets, and
-  honest completion status.
-- Local untracked audit & design report written at `PROJECT_REPORT.md`
-  (excluded via `.git/info/exclude`; `.gitignore` untouched).
+### Workstreams completed this session (`31d7ce1`..`bb8135f`)
+- **L1 — Rust E2E + P0/P1 fixes + `scripts/bench`:**
+  - `31d7ce1` — Fixed Antigravity conversation ID extraction &
+    `transcript_full.jsonl` exclusion, Copilot CLI `checkpoints/index.md` live
+    loading (plus watcher mapping), Command Code `.meta.json` sidecar loading,
+    Codex incremental tailing `session_meta` ID preservation, `watcher.rs`
+    format filter, and `handle_head` project upsert.
+  - `860f860` — Added `crates/tether-daemon/tests/e2e_pipeline_gaps.rs` (6
+    regression E2E tests covering all P0 bugs).
+  - `a4c3ab4` — Added `register_worktree` UDS RPC + persisted
+    `worktrees.json` registry (`~/.config/tether/worktrees.json`), `tether init`
+    dynamic worktree/projection registration, and `LinkParams.worktree_path`
+    upsert so `tether link` never fails SQLite FK constraints on new repos.
+  - `61f23f4` — Added read-only external SQLite readers in
+    `crates/tether-store/src/external.rs` (`read_opencode_snapshot` per `OD-05`,
+    `read_codex_thread_meta` per `OD-04`), keeping `rusqlite` isolated to
+    `tether-store`.
+  - `1c6e037` — Wired `opencode.db` and Codex `state_5.sqlite` readers into
+    `tether-daemon` (`pipeline.rs` + `watcher.rs`) and scheduled
+    `prune_stale_leases` during `refresh_all_worktrees`.
+  - `52c8ed4` — Added `list_sessions` RPC, `tether sessions [--unlinked]
+    [--limit N]`, and `tether daemon install` (`systemd --user` per `OD-07`).
+  - `e5d2e1e` — Wired repo-local JSON `mcp_config_path` auto-registration and
+    Claude Desktop (`~/.config/Claude/claude_desktop_config.json` per `OD-01`).
+  - `a229c16` — Added `scripts/bench` for `specs/architecture.md` §8 budgets.
+    Debug smoke (`--turns 1000 --iterations 5`): `idle_rss_mib=14.02` (< 25),
+    `idle_cpu_pct=0.0` (< 0.1%), `search_p95_ms=0.54` (< 25 ms).
+- **L2 — Mozark AI Optics Framework E2E (`tests/e2e-optics/`):**
+  - `656766d`, `01c69d6` — Scaffolded `config.ci.yaml`,
+    `config.live.example.yaml`, `mock_server.py`, `run_ci.py`, `README.md`, and
+    YAML scenarios (`browser_ext_mock_ingest.yaml`,
+    `live_web_chats.example.yaml`). Verified `python3 tests/e2e-optics/run_ci.py`
+    passes offline against live `tetherd`.
+- **L3 — Real Coding Agent Canary Suite (`scripts/e2e-agents`):**
+  - `bb8135f` — Added headless runner verifying Turn-1 injection, read-only
+    MCP recall (`tether_search`, `tether_get_turns`), branch-lineage isolation
+    (unmerged sibling excluded on `main`), linked web session recall,
+    zero-write tool surface invariant, and `--detect-harnesses` (`opencode`,
+    `copilot`, `commandcode` detected locally).
 
-### Committed workspace summary
-- `crates/tether-core` — Pure domain IR, UDS NDJSON RPC frames, read-only MCP
-  schemas (7 unit tests).
-- `crates/tether-store` — Bundled SQLite WAL/FTS5 storage engine (`schema`,
-  `ingest`, `query`, `leases`, `snapshot`, `error`), `OD-03` global DB,
-  branch-lineage filtering, sibling worktree collision leases (9 tests).
-- `crates/tether-parsers` — `HarnessIngestAdapter` / `ParserRegistry` with
-  stateless parsers for `claude-code`, `codex` (`.jsonl` + `.jsonl.zst` per
-  `OD-04`), `command-code`, `antigravity`, `opencode` (v2/v1 row converter per
-  `OD-05`, zero `rusqlite`), `copilot-cli` (`workspace.yaml` +
-  `checkpoints/index.md` per `OD-02`), and `http-ingest` (18 tests).
-- `crates/tether-compiler` — Deterministic `.tether/HEAD.md` renderer and
-  always-on rule frontmatter projections (`Antigravity`, `Cursor`, `Kiro`,
-  `Copilot`, `Plain`) (10 unit & golden tests).
-- `crates/tether-daemon` (`tetherd`) — `0600` UDS NDJSON RPC, `127.0.0.1`
-  `axum` `/ingest` (256-bit `0600` bearer token, `Origin` allowlist, 4 MiB cap)
-  and `/health`, debounced `notify` watcher, atomic writes, `info/exclude`
-  updater, `SIGINT`/`SIGTERM` shutdown, `--print-systemd-unit` (14 tests).
-- `crates/tether-cli` (`tether`) — Thin CLI (`init`, `link`, `head`, `status`)
-  depending only on `tether-core`, 12-harness `HarnessInjectAdapter` registry,
-  hook JSON envelopes + offline `.tether/HEAD.md` fallback (`OD-07`), and
-  read-only `rmcp` stdio MCP server (`tether_search`, `tether_get_turns`)
-  (20 tests).
-- `bridges/browser-ext/` — Manifest V3 WebExtension (`chatgpt.com`,
-  `claude.ai`, `gemini.google.com`, `http://127.0.0.1/*`), bearer auth, dedup,
-  per-conversation pause, silent offline fallback (10 `node --test` tests).
+## Remaining P2 verification items
 
-## Audit verdict & remaining gaps (NOT yet production-complete)
-
-All architectural invariants hold, but a code-level audit identified end-to-end
-integration gaps to close before v1.0:
-
-### P0 — Core integration bugs
-1. **Dynamic worktree & rule-projection registration (`M04-R3`, `M05-R1`):**
-   `tether init` does not persist registered repos or rule projections to
-   `tetherd`; `crates/tether-daemon/src/main.rs` requires `--worktree` flags
-   and hardcodes `projections: Vec::new()`, leaving `tether init` rule stubs
-   (Antigravity, Cursor, Kiro, Copilot, Cline, Windsurf) permanently static.
-2. **`tether link` / `tether init --link` FK failure (`M05-R1`, `M05-R2`):**
-   `handle_head` and `handle_link` (`crates/tether-daemon/src/uds.rs`) never
-   call `store.upsert_project`, so linking a pre-repo web session into a new
-   repo fails SQLite `FOREIGN KEY` constraints unless `tetherd` already tracked
-   that repo.
-3. **Live local transcript pipeline bugs (`M02-R3`..`R7`, `M04-R3`):**
-   - Antigravity `transcript.jsonl` falls back to `file_stem()` (`"transcript"`),
-     colliding all conversations and also matching `transcript_full.jsonl`
-     (`crates/tether-daemon/src/pipeline.rs`).
-   - Copilot CLI (`checkpoints/index.md`) and Command Code (`.meta.json`)
-     sidecars are not loaded by `pipeline.rs` (Copilot ingests 0 turns live).
-   - Codex incremental tailing past byte `0` falls back to filename stem
-     (`rollout-<ts>-<uuid>`) instead of line-1 `session_meta` ID, splitting
-     turns into an orphan session.
-   - `watcher.rs` enqueues all changed paths under watch roots without checking
-     `matches_storage_format`.
-
-### P1 — Missing `OD-xx` wiring & CLI ergonomics
-4. **External SQLite readers (`OD-04`, `OD-05`, `M02-R6`):** Add read-only
-   readers in `tether-store` (preserving `rusqlite` isolation) for
-   `~/.local/share/opencode/opencode.db` and `~/.codex/state_5.sqlite`, and
-   wire them into `pipeline.rs` (which currently skips `StorageFormat::Sqlite`).
-5. **CLI & MCP completeness (`OD-01`, `OD-07`):** Implement `tether daemon
-   install`, wire `mcp_config_path` in `crates/tether-cli/src/adapters.rs`
-   (currently unread; only OpenCode gets auto-MCP) plus Claude Desktop
-   (`~/.config/Claude/claude_desktop_config.json`), add a session listing
-   subcommand (e.g. `tether sessions`) for discovering unlinked web session
-   IDs, and schedule `Store::prune_stale_leases` in `tetherd`.
-
-### P2 — Real-world verification
-6. **Resource/latency budgets (`specs/architecture.md` §8):** Benchmark idle
-   RSS (< 25 MiB), idle CPU (< 0.1%), warm UDS `tether head` (p95 < 15 ms),
-   100k-turn FTS5 search (p95 < 25 ms), and hook startup (< 10 ms).
-7. **Live WebExtension DOM verification (`M06`):** Validate selectors against
-   live `chatgpt.com`, `claude.ai`, `gemini.google.com` pages and hook SPA
-   `history.pushState`/`replaceState` navigation in `bridges/browser-ext/src/capture.js`.
-
-## Next task / planned workstreams
-
-Execute all three workstreams in sequence (atomic per-task commits, green
-`./scripts/check` at every commit):
-1. **L1 Automated Rust E2E + P0/P1 fixes (TDD):** Add multi-harness Rust E2E
-   tests reproducing the P0 bugs above, fix all P0 and P1 integration gaps one
-   atomic commit at a time, and add `scripts/bench` for `specs/architecture.md`
-   §8 budgets.
-2. **L2 Automated UI/Extension/Desktop E2E (Mozark AI Optics Framework):**
-   Scaffold `tests/e2e-optics/` using `optics-framework` (Playwright driver +
-   local mock chat server + live `tetherd` for deterministic CI; `optics mcp`
-   agent-authored YAML + self-healing OCR/text locators + Electron driver for
-   opt-in local live web chats and desktop IDEs).
-3. **L3 Real Coding Agent Canary Suite (`scripts/e2e-agents`):** Run locally
-   installed CLI harnesses headlessly against a seeded tempdir repo with
-   planted Turn-1 / MCP / branch-isolation canary tokens and deterministic
-   exact-string assertions.
+1. Run `./scripts/bench --profile release --turns 100000 --iterations 25` to
+   verify release-mode `head_uds_p95_ms`, `search_100k_p95_ms`, and
+   `hook_cli_p95_ms` against `specs/architecture.md` §8.
+2. Live-verify `bridges/browser-ext/` DOM selectors against production
+   `chatgpt.com`, `claude.ai`, and `gemini.google.com` using
+   `tests/e2e-optics/config.live.example.yaml` (and hook SPA
+   `history.pushState`/`replaceState` if needed).
+3. Run live `optics` CLI execution once `optics-framework` + `playwright` are
+   installed in CI/local environment.
 
 ## How to resume
 
 1. Read [`AGENTS.md`](AGENTS.md), [`specs/architecture.md`](specs/architecture.md),
-   [`specs/open-decisions.md`](specs/open-decisions.md), and (locally)
-   `PROJECT_REPORT.md` for the full audit, implemented design, and user flows.
-2. Verify hooks are active: `git config core.hooksPath scripts/hooks`.
-3. Run `./scripts/check` to confirm the workspace gate is green.
-4. Start immediately with **L1 (Rust E2E + P0/P1 fixes)**, then proceed through
-   **L2 (Optics Framework E2E)** and **L3 (Agent Canary runner)**.
+   and [`specs/open-decisions.md`](specs/open-decisions.md).
+2. Run `./scripts/check`, `python3 tests/e2e-optics/run_ci.py`, and
+   `./scripts/e2e-agents --detect-harnesses`.
+3. Optionally run release benchmarks via `./scripts/bench --profile release`.
 
 ## Local-only register
 
