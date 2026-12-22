@@ -10,7 +10,7 @@ use std::time::Duration;
 use clap::Parser;
 use tether_daemon::config::{
     DEFAULT_DEBOUNCE_MS, DEFAULT_HTTP_PORT, DaemonConfig, WatchRootConfig, WorktreeWatchConfig,
-    default_worktrees_path, load_or_create_ingest_token, load_worktrees, render_systemd_user_unit,
+    load_or_create_ingest_token, load_worktrees, render_systemd_user_unit,
 };
 use tether_daemon::http::{HttpState, bind_http_listener, build_router, serve_http};
 use tether_daemon::pipeline::Pipeline;
@@ -164,7 +164,7 @@ async fn run_daemon(config: DaemonConfig) -> Result<(), Box<dyn std::error::Erro
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let (ingest_tx, ingest_rx) = mpsc::channel::<()>(INGEST_NOTIFY_CAPACITY);
 
-    let worktrees_path = default_worktrees_path();
+    let worktrees_path = Some(config.ingest_token_path.with_file_name("worktrees.json"));
     let mut initial_worktrees = worktrees_path
         .as_deref()
         .map(load_worktrees)
