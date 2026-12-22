@@ -48,6 +48,29 @@ WebExtension tests = 95 passing**, zero Clippy warnings, zero runtime
     zero-write tool surface invariant, and `--detect-harnesses` (`opencode`,
     `copilot`, `commandcode` detected locally).
 
+- **Live harness evaluations & demo (`c858a96`..`65dbda3`):**
+  - `c858a96` — Fixed `tether init --link` ordering (`link` before `head` so
+    newly linked web sessions appear immediately in `.tether/HEAD.md`).
+  - `31c07ab` — Fixed branch-isolation bug in
+    `crates/tether-daemon/src/git.rs` (`detect_merged_ancestors` now excludes
+    branches pointing at `HEAD`'s exact commit SHA so newly branched sibling
+    worktrees don't leak into `main`).
+  - `65dbda3` — Added reproducible interrupted-handoff demo
+    ([scripts/demo](scripts/demo), [demo/README.md](demo/README.md)): web
+    brainstorm -> Harness A hits failing test + `429 rate_limit_error` ->
+    sibling collision on `webhook.py` -> Harness B fresh session pickup (passes
+    both offline and `--live` with real `copilot -p`).
+  - Isolated release 100k-turn benchmark (`reports/bench-release-isolated.json`):
+    `idle_rss_mib=8.19` (< 25), `head_uds_p95_ms=7.85` (< 15),
+    `search_100k_p95_ms=0.24` (< 25), `hook_cli_p95_ms=10.63` (target < 10).
+  - Real CLI evaluations: **Claude Code** (Turn-1 PASS, isolation PASS,
+    `tether_search` MCP recall PASS, offline `tether head` 4.13 ms PASS),
+    **GitHub Copilot CLI** (Turn-1 PASS, isolation PASS, live demo pickup
+    PASS), **OpenCode** (`opencode debug config` loads `instructions`, live
+    Turn-1 returned `NONE`), **Command Code** (live `-p` Turn-1 returned
+    `NONE`), **Codex** (`~/.local/bin/codex` symlink target absent),
+    **Antigravity** (desktop Electron IDE at `~/.local/opt/antigravity`).
+
 ## Remaining P2 verification items
 
 1. Run `./scripts/bench --profile release --turns 100000 --iterations 25` to
