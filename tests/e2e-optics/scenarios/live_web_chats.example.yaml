@@ -1,0 +1,34 @@
+# Opt-in Optics Framework scenario for live web chat selector verification.
+# Only run locally with a dedicated authenticated browser profile.
+
+name: live_web_chats_selector_check
+description: Verify bridges/browser-ext DOM selectors against live web chat UIs.
+
+steps:
+  - action: launch_app
+    params:
+      url: "https://chatgpt.com/"
+  - action: wait
+    params:
+      seconds: 3
+  - action: screenshot
+    params:
+      name: "chatgpt_landing"
+  - action: navigate
+    params:
+      url: "https://claude.ai/"
+  - action: wait
+    params:
+      seconds: 3
+  - action: screenshot
+    params:
+      name: "claude_landing"
+  - action: navigate
+    params:
+      url: "https://gemini.google.com/app"
+  - action: wait
+    params:
+      seconds: 3
+  - action: screenshot
+    params:
+      name: "gemini_landing"

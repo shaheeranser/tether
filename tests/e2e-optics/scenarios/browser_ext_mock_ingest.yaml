@@ -1,0 +1,31 @@
+# Optics Framework YAML scenario: deterministic browser-ext mock chat ingest.
+# Requires mock_server.py (127.0.0.1:7447) and live tetherd (127.0.0.1:7337).
+
+name: browser_ext_mock_ingest
+description: Verify passive DOM extraction on mock ChatGPT/Claude/Gemini pages.
+
+steps:
+  - action: launch_app
+    params:
+      url: "http://127.0.0.1:7447/c/mock-chatgpt-1"
+  - action: assert_text_present
+    params:
+      text: "OPTICS_CANARY_CHATGPT_001"
+  - action: wait
+    params:
+      seconds: 2
+  - action: navigate
+    params:
+      url: "http://127.0.0.1:7447/chat/mock-claude-1"
+  - action: assert_text_present
+    params:
+      text: "OPTICS_CANARY_CLAUDE_001"
+  - action: wait
+    params:
+      seconds: 2
+  - action: navigate
+    params:
+      url: "http://127.0.0.1:7447/u/0/app/mock-gemini-1"
+  - action: assert_text_present
+    params:
+      text: "OPTICS_CANARY_GEMINI_001"

@@ -1,0 +1,22 @@
+# CI-ready Optics Framework configuration for Tether L2 browser-ext tests.
+# Uses Playwright headless driver against local mock_server.py + ephemeral tetherd.
+
+driver_sources:
+  - playwright:
+      enabled: true
+      headless: true
+      browser: chromium
+      url: "http://127.0.0.1:7447/c/mock-chatgpt-1"
+      args:
+        - "--disable-extensions-except=bridges/browser-ext"
+        - "--load-extension=bridges/browser-ext"
+
+element_sources:
+  - playwright_dom:
+      enabled: true
+
+text_detection:
+  enabled: false
+
+image_detection:
+  enabled: false

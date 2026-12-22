@@ -1,0 +1,29 @@
+# Opt-in local live-profile & Electron configuration for Tether L2 verification.
+# Copy to config.live.local.yaml (do NOT commit personal profile paths or tokens).
+
+driver_sources:
+  - playwright:
+      enabled: true
+      headless: false
+      browser: chromium
+      # Point at a dedicated test browser profile already signed into web chats:
+      user_data_dir: "<path-to-dedicated-test-profile>"
+      args:
+        - "--disable-extensions-except=bridges/browser-ext"
+        - "--load-extension=bridges/browser-ext"
+
+  # Optional Electron driver for desktop IDEs (e.g. Cursor, Windsurf, Antigravity):
+  # - electron:
+  #     enabled: false
+  #     app_path: "<path-to-desktop-ide-binary>"
+
+element_sources:
+  - playwright_dom:
+      enabled: true
+
+# Enable OCR/text self-healing locators when validating live third-party DOMs:
+text_detection:
+  enabled: true
+
+image_detection:
+  enabled: false
