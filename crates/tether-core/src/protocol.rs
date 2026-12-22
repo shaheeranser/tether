@@ -16,6 +16,7 @@ pub enum RpcMethod {
     Status,
     Link,
     RegisterWorktree,
+    ListSessions,
 }
 
 /// Parameters for the `head` RPC method.
@@ -89,6 +90,21 @@ pub struct LinkResult {
     pub linked: bool,
 }
 
+/// Parameters for the `list_sessions` RPC method.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListSessionsParams {
+    #[serde(default)]
+    pub unlinked_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// Result payload for the `list_sessions` RPC method.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListSessionsResult {
+    pub sessions: Vec<crate::model::SessionSummary>,
+}
+
 /// Typed method + parameter payload flattened into an `RpcRequest`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
@@ -99,6 +115,7 @@ pub enum RpcCall {
     Status(StatusParams),
     Link(LinkParams),
     RegisterWorktree(RegisterWorktreeParams),
+    ListSessions(ListSessionsParams),
 }
 
 impl RpcCall {
@@ -111,6 +128,7 @@ impl RpcCall {
             Self::Status(_) => RpcMethod::Status,
             Self::Link(_) => RpcMethod::Link,
             Self::RegisterWorktree(_) => RpcMethod::RegisterWorktree,
+            Self::ListSessions(_) => RpcMethod::ListSessions,
         }
     }
 }

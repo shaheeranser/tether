@@ -10,9 +10,10 @@ use std::time::Instant;
 
 use tether_compiler::compile_head;
 use tether_core::{
-    ErrorCode, HeadParams, HeadResult, LinkParams, LinkResult, RegisterWorktreeParams,
-    RegisterWorktreeResult, RpcCall, RpcRequest, RpcResponse, StatusResult, TetherGetTurnsArgs,
-    TetherSearchArgs, TetherSearchResult, TokenBudget, decode_frame, encode_frame,
+    ErrorCode, HeadParams, HeadResult, LinkParams, LinkResult, ListSessionsParams,
+    ListSessionsResult, RegisterWorktreeParams, RegisterWorktreeResult, RpcCall, RpcRequest,
+    RpcResponse, StatusResult, TetherGetTurnsArgs, TetherSearchArgs, TetherSearchResult,
+    TokenBudget, decode_frame, encode_frame,
 };
 use tether_store::{
     BranchLineage, DEFAULT_GET_TURNS_LIMIT, DEFAULT_RECENT_TURNS_LIMIT, DEFAULT_SEARCH_LIMIT,
@@ -227,6 +228,7 @@ pub fn dispatch_request(ctx: &RpcContext, request: RpcRequest) -> RpcResponse {
         RpcCall::Head(params) => handle_head(ctx, id, params),
         RpcCall::Link(params) => handle_link(ctx, id, params),
         RpcCall::RegisterWorktree(params) => handle_register_worktree(ctx, id, params),
+        RpcCall::ListSessions(params) => handle_list_sessions(ctx, id, params),
     }
 }
 
@@ -404,6 +406,17 @@ fn handle_link(ctx: &RpcContext, id: u64, params: LinkParams) -> RpcResponse {
                 linked,
             },
         ),
+        Err(err) => RpcResponse::err(id, ErrorCode::Internal, err.to_string()),
+    }
+}
+
+fn handle_list_sessions(ctx: &RpcContext, id: u64, params: ListSessionsParams) -> RpcResponse {
+    let Ok(store) = ctx.store.lock() else {
+        return RpcResponse::err(id, ErrorCode::Internal, "store lock poisoned");
+    };
+    let limit = params.limit.map_or(DEFAULT_SESSIONS_LIMIT, |n| n as usize);
+    match store.list_sessions(params.unlinked_only, limit) {
+        Ok(sessions) => encode_ok(id, &ListSessionsResult { sessions }),
         Err(err) => RpcResponse::err(id, ErrorCode::Internal, err.to_string()),
     }
 }

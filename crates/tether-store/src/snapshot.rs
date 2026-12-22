@@ -71,6 +71,66 @@ impl Store {
             .map_err(StoreError::from_sqlite)
     }
 
+    /// Lists recent sessions globally or restricted to unlinked pre-repo sessions.
+    pub fn list_sessions(
+        &self,
+        unlinked_only: bool,
+        requested_limit: usize,
+    ) -> Result<Vec<SessionSummary>, StoreError> {
+        let limit = clamp_limit(requested_limit, DEFAULT_SESSIONS_LIMIT, MAX_SESSIONS_LIMIT);
+        let filter = if unlinked_only {
+            "WHERE s.project_id IS NULL"
+        } else {
+            ""
+        };
+        let sql = format!(
+            "SELECT
+                 s.id,
+                 s.surface,
+                 s.branch,
+                 s.updated_at,
+                 s.title,
+                 (
+                     SELECT t.content
+                     FROM turns t
+                     WHERE t.session_id = s.id AND t.role = 'user'
+                     ORDER BY t.seq ASC
+                     LIMIT 1
+                 ) AS first_user_prompt
+             FROM sessions s
+             {filter}
+             ORDER BY s.updated_at DESC, s.id ASC
+             LIMIT ?1"
+        );
+        let mut stmt = self.conn().prepare(&sql).map_err(StoreError::from_sqlite)?;
+        let rows = stmt
+            .query_map(params![i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                ))
+            })
+            .map_err(StoreError::from_sqlite)?;
+
+        let mut summaries = Vec::new();
+        for row in rows {
+            let (session_id, surface, branch, updated_at, title, first_user_prompt) =
+                row.map_err(StoreError::from_sqlite)?;
+            summaries.push(SessionSummary {
+                session_id,
+                surface,
+                branch,
+                updated_at,
+                title: resolve_session_title(title.as_deref(), first_user_prompt.as_deref()),
+            });
+        }
+        Ok(summaries)
+    }
+
     /// Assembles a deterministic `HeadSnapshot` filtered by branch-lineage visibility.
     pub fn load_head_snapshot(&self, req: &HeadSnapshotQuery) -> Result<HeadSnapshot, StoreError> {
         let project = match &req.lineage.project_id {

@@ -15,7 +15,8 @@ pub use model::{
     SessionSummary, SiblingCollision, TokenBudget, ToolStatus, Turn,
 };
 pub use protocol::{
-    ErrorCode, HeadParams, HeadResult, LinkParams, LinkResult, ProjectionRegistration,
-    RegisterWorktreeParams, RegisterWorktreeResult, RpcCall, RpcError, RpcMethod, RpcRequest,
-    RpcResponse, StatusParams, StatusResult, decode_frame, encode_frame,
+    ErrorCode, HeadParams, HeadResult, LinkParams, LinkResult, ListSessionsParams,
+    ListSessionsResult, ProjectionRegistration, RegisterWorktreeParams, RegisterWorktreeResult,
+    RpcCall, RpcError, RpcMethod, RpcRequest, RpcResponse, StatusParams, StatusResult,
+    decode_frame, encode_frame,
 };

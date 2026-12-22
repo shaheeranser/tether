@@ -124,6 +124,14 @@ impl DaemonClient {
         self.call_sync(RpcCall::RegisterWorktree(params))
     }
 
+    /// Calls `list_sessions` synchronously over UDS.
+    pub fn list_sessions(
+        &self,
+        params: tether_core::ListSessionsParams,
+    ) -> Result<tether_core::ListSessionsResult, ClientError> {
+        self.call_sync(RpcCall::ListSessions(params))
+    }
+
     /// Calls `search` synchronously over UDS.
     pub fn search(&self, args: TetherSearchArgs) -> Result<TetherSearchResult, ClientError> {
         self.call_sync(RpcCall::Search(args))
@@ -418,6 +426,15 @@ mod tests {
                                 registered: true,
                                 worktree_path: params.worktree_path,
                                 projections: params.projections.len(),
+                            },
+                        )
+                        .unwrap_or_else(|e| {
+                            RpcResponse::err(req.id, ErrorCode::Internal, e.to_string())
+                        }),
+                        RpcCall::ListSessions(_) => RpcResponse::ok(
+                            req.id,
+                            &tether_core::ListSessionsResult {
+                                sessions: Vec::new(),
                             },
                         )
                         .unwrap_or_else(|e| {

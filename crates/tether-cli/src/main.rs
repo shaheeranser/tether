@@ -71,8 +71,32 @@ enum Commands {
     },
     /// Show `tetherd` health, indexed counts, active branch, and detected harness adapters.
     Status,
+    /// List indexed sessions (use `--unlinked` to find pre-repo web brainstorms to link).
+    Sessions {
+        /// Only show sessions with no linked repository (`project_id IS NULL`).
+        #[arg(long)]
+        unlinked: bool,
+        /// Maximum number of sessions to display.
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+    /// Manage optional `tetherd` user service supervision (`OD-07`).
+    Daemon {
+        #[command(subcommand)]
+        action: DaemonAction,
+    },
     /// Run the read-only stdio MCP server (`tether_search`, `tether_get_turns`).
     Mcp,
+}
+
+#[derive(Debug, Subcommand)]
+enum DaemonAction {
+    /// Install and print instructions for the `systemd --user` unit (`OD-07`).
+    Install {
+        /// Override path to the `tetherd` binary (defaults to sibling `tetherd` or `tetherd`).
+        #[arg(long)]
+        binary: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -190,6 +214,68 @@ fn run(cli: Cli) -> Result<(), CommandError> {
             let report = run_status(&client, &cwd, home.as_deref())?;
             stdout.write_all(render_status(&report).as_bytes())?;
         }
+        Commands::Sessions { unlinked, limit } => {
+            let result = client.list_sessions(tether_core::ListSessionsParams {
+                unlinked_only: unlinked,
+                limit: Some(limit),
+            })?;
+            if result.sessions.is_empty() {
+                writeln!(stdout, "no sessions found")?;
+            } else {
+                for s in result.sessions {
+                    let branch = s.branch.as_deref().unwrap_or("-");
+                    writeln!(
+                        stdout,
+                        "{}\t{}\t{}\t{}",
+                        s.session_id, s.surface, branch, s.title
+                    )?;
+                }
+            }
+        }
+        Commands::Daemon { action } => match action {
+            DaemonAction::Install { binary } => {
+                let exe = binary
+                    .or_else(|| {
+                        std::env::current_exe()
+                            .ok()
+                            .and_then(|p| p.parent().map(|d| d.join("tetherd")))
+                            .filter(|p| p.exists())
+                    })
+                    .unwrap_or_else(|| PathBuf::from("tetherd"));
+                let unit_dir = std::env::var_os("XDG_CONFIG_HOME")
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| home.as_ref().map(|h| h.join(".config")))
+                    .ok_or(CommandError::MissingSocketPath)?
+                    .join("systemd")
+                    .join("user");
+                std::fs::create_dir_all(&unit_dir)?;
+                let unit_path = unit_dir.join("tetherd.service");
+                let unit = format!(
+                    "[Unit]\n\
+                     Description=Tether local context engine daemon\n\
+                     After=default.target\n\
+                     \n\
+                     [Service]\n\
+                     Type=simple\n\
+                     ExecStart={}\n\
+                     Restart=on-failure\n\
+                     RestartSec=2\n\
+                     StandardOutput=journal\n\
+                     StandardError=journal\n\
+                     \n\
+                     [Install]\n\
+                     WantedBy=default.target\n",
+                    exe.display()
+                );
+                std::fs::write(&unit_path, unit)?;
+                writeln!(stdout, "installed {}", unit_path.display())?;
+                writeln!(
+                    stdout,
+                    "run: systemctl --user daemon-reload && systemctl --user enable --now tetherd.service"
+                )?;
+            }
+        },
         Commands::Mcp => {
             // Drop stdout lock before handing stdio over to the MCP JSON-RPC transport.
             drop(stdout);
