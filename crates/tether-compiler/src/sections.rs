@@ -8,7 +8,7 @@ use crate::budget::{allocate_priority_budgets, char_len, truncate_chars};
 
 const MAX_DISPLAYED_FILES: usize = 20;
 const MAX_ERROR_TURN_CHARS: usize = 600;
-const MAX_NORMAL_TURN_CHARS: usize = 200;
+const MAX_NORMAL_TURN_CHARS: usize = 800;
 const MAX_SESSION_TITLE_CHARS: usize = 100;
 
 const COLLISIONS_HEADER: &str = "\n\n## Sibling Worktree Collisions\n\
@@ -287,6 +287,9 @@ fn format_turn_lines(turns: &[Turn]) -> (Vec<String>, Vec<String>) {
     let mut normals = Vec::new();
 
     for turn in turns {
+        if turn.content.trim_start().starts_with("# Tether HEAD") {
+            continue;
+        }
         if turn.tool_status == Some(ToolStatus::Error) {
             errors.push(format_error_turn(turn));
         } else {
