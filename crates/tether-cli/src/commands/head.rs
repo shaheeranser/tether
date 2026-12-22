@@ -21,6 +21,8 @@ pub enum HeadFormat {
     Json,
     /// Claude Code `SessionStart` hook JSON envelope.
     Claude,
+    /// OpenAI Codex `SessionStart` hook JSON envelope.
+    Codex,
     /// GitHub Copilot `sessionStart` hook JSON envelope.
     Copilot,
     /// Gemini CLI `SessionStart` hook JSON envelope.
@@ -91,7 +93,7 @@ pub fn format_head_output(markdown: &str, format: HeadFormat) -> Result<String, 
             out.push('\n');
             Ok(out)
         }
-        HeadFormat::Claude => {
+        HeadFormat::Claude | HeadFormat::Codex => {
             let mut out = serde_json::to_string(&json!({
                 "hookSpecificOutput": {
                     "hookEventName": "SessionStart",

@@ -59,6 +59,17 @@ pub fn run_init(
     let exclude_updated = ensure_info_exclude(&worktree.git_common_dir, &exclude_patterns)?;
 
     let wt_root_str = worktree.worktree_root.to_string_lossy().into_owned();
+    let linked_session = if let Some(session_id) = &options.link_session_id {
+        let res = client.link(LinkParams {
+            session_id: session_id.clone(),
+            project_id: worktree.project_id.clone(),
+            worktree_path: Some(wt_root_str.clone()),
+        })?;
+        Some((res.session_id, res.linked))
+    } else {
+        None
+    };
+
     let projections: Vec<ProjectionRegistration> = exclude_patterns
         .iter()
         .skip(1)
@@ -74,17 +85,6 @@ pub fn run_init(
     {
         tracing::warn!(error = %err, "failed to register worktree with tetherd");
     }
-
-    let linked_session = if let Some(session_id) = &options.link_session_id {
-        let res = client.link(LinkParams {
-            session_id: session_id.clone(),
-            project_id: worktree.project_id.clone(),
-            worktree_path: Some(wt_root_str.clone()),
-        })?;
-        Some((res.session_id, res.linked))
-    } else {
-        None
-    };
 
     let mut daemon_synced = false;
     match client.head(HeadParams {

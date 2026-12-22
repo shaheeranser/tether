@@ -169,10 +169,8 @@ const DEFAULT_ADAPTERS: &[HarnessInjectAdapter] = &[
         home_markers: &[".codex"],
         hook: Some(HookSpec {
             relative_path: ".codex/hooks.json",
-            command: "tether head",
-            format: HookConfigFormat::SimpleEventHook {
-                event: "SessionStart",
-            },
+            command: "tether head --format codex",
+            format: HookConfigFormat::SettingsSessionStart,
         }),
         rule_projection: None,
         mcp_config_path: Some("~/.codex/config.toml"),
@@ -196,18 +194,17 @@ const DEFAULT_ADAPTERS: &[HarnessInjectAdapter] = &[
         surface_id: "command-code",
         display_name: "Command Code",
         tier: CapabilityTier::Full,
-        default_mode: InjectionMode::HookOnly,
+        // Dual-mode: interactive hook in settings.json + auto-loaded .commandcode/AGENTS.md rule.
+        default_mode: InjectionMode::Both,
         repo_markers: &[".commandcode"],
         home_markers: &[".commandcode"],
         hook: Some(HookSpec {
-            relative_path: ".commandcode/hooks.json",
-            command: "tether head",
-            format: HookConfigFormat::SimpleEventHook {
-                event: "SessionStart",
-            },
+            relative_path: ".commandcode/settings.json",
+            command: "tether head --format claude",
+            format: HookConfigFormat::SettingsSessionStart,
         }),
         rule_projection: Some(RuleProjectionSpec {
-            relative_path: ".commandcode/tether-head.md",
+            relative_path: ".commandcode/AGENTS.md",
             frontmatter: RuleFrontmatter::Plain,
         }),
         mcp_config_path: Some(".commandcode/mcp.json"),
