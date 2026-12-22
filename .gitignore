@@ -10,3 +10,7 @@
 
 # Milestone run reports (working records; specs/ is normative)
 /reports/
+
+# Python bytecode cache (created by scripts/ and tests/e2e-optics/)
+__pycache__/
+*.py[cod]
