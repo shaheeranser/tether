@@ -71,6 +71,29 @@ WebExtension tests = 95 passing**, zero Clippy warnings, zero runtime
     `NONE`), **Codex** (`~/.local/bin/codex` symlink target absent),
     **Antigravity** (desktop Electron IDE at `~/.local/opt/antigravity`).
 
+- **Discrepancy fixes & real sandboxed handoff (`5b2bc1e`..`f76ecdb`):**
+  - `5b2bc1e` — Fixed Codex (`.codex/hooks.json` nested `SessionStart` +
+    `--format codex`) and Command Code (`.commandcode/settings.json` +
+    auto-loaded `.commandcode/AGENTS.md` dual-mode) adapters, and moved
+    `tether init --link` ahead of `register_worktree`. Verified **all 5
+    non-Claude harnesses (`agy`, `copilot`, `codex`, `opencode`, `commandcode`)
+    + earlier Claude Code (6/6 total)** pass live Turn-1 injection + branch
+    isolation (OpenCode was already working; earlier eval had stale `PWD`
+    without `--dir`).
+  - `fix(parsers)` + `fix(compiler)` + `f76ecdb` — Filtered Codex system/skill/
+    `<environment_context>` boilerplate and recursive `# Tether HEAD` echoes,
+    raised `MAX_NORMAL_TURN_CHARS` to 800 (within the 3,600-char ceiling), and
+    colocated `worktrees.json` with `--token-path` for ephemeral daemon
+    isolation.
+  - Real sandboxed end-to-end interruption & clean-slate pickup verified in
+    `/tmp/tether-sandbox-citrusfocus/app` (zero Claude usage): linked web
+    design (`CitrusFocus`, `#E67E22`, `#0F172A`) -> **Codex CLI** wrote
+    `index.html` and was interrupted mid-task (`SIGTERM` at 27s) -> `tetherd`
+    passively captured the real Codex rollout (`<turn_aborted>` preserved, zero
+    boilerplate, 3,403/3,600 chars) -> **Copilot CLI** started clean-slate with
+    zero prompt hints, read `index.html`, created `style.css`/`app.js`/
+    `test.mjs`, and passed `node --test test.mjs` (4/4).
+
 ## Remaining P2 verification items
 
 1. Run `./scripts/bench --profile release --turns 100000 --iterations 25` to
