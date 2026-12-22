@@ -313,15 +313,27 @@ fn handle_head(ctx: &RpcContext, id: u64, params: HeadParams) -> RpcResponse {
         git_state.branch = branch_override;
     }
 
-    let Ok(store) = ctx.store.lock() else {
+    let Ok(mut store) = ctx.store.lock() else {
         return RpcResponse::err(id, ErrorCode::Internal, "store lock poisoned");
     };
 
-    let project_id = store
-        .find_project_by_git_common_dir(&info.git_common_dir.to_string_lossy())
-        .ok()
-        .flatten()
-        .map_or(info.project_id, |project| project.project_id);
+    let project_id =
+        match store.find_project_by_git_common_dir(&info.git_common_dir.to_string_lossy()) {
+            Ok(Some(project)) => project.project_id,
+            _ => {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+                let _ = store.upsert_project(&tether_core::Project {
+                    project_id: info.project_id.clone(),
+                    name: info.repo_name.clone(),
+                    repo_root: Some(info.git_common_dir.to_string_lossy().into_owned()),
+                    default_branch: info.default_branch.clone(),
+                    created_at: now,
+                });
+                info.project_id
+            }
+        };
 
     let query = HeadSnapshotQuery {
         lineage: BranchLineage {

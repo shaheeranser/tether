@@ -105,17 +105,23 @@ impl Pipeline {
         };
 
         let bytes = fs::read(path)?;
-        let batch = adapter.parse_bytes(&bytes, start_offset, start_seq)?;
+        let batch =
+            parse_file_for_surface(surface_id, adapter, path, &bytes, start_offset, start_seq)?;
         if batch.turns.is_empty() && batch.next_offset == start_offset {
             return Ok(0);
         }
 
-        let external_id = batch.session_meta.external_id.clone().unwrap_or_else(|| {
-            path.file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("unknown")
-                .to_string()
-        });
+        let external_id = batch
+            .session_meta
+            .external_id
+            .clone()
+            .or_else(|| resolve_fallback_external_id(surface_id, path, &bytes))
+            .unwrap_or_else(|| {
+                path.file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("unknown")
+                    .to_string()
+            });
         let now = unix_now_secs();
         let created_at = batch.session_meta.created_at.unwrap_or(now);
         let updated_at = batch.session_meta.updated_at.unwrap_or(created_at);
@@ -164,7 +170,13 @@ impl Pipeline {
         }
 
         let mut files = Vec::new();
-        collect_matching_files(&watch_root.root, format, 0, &mut files);
+        collect_matching_files(
+            &watch_root.surface_id,
+            &watch_root.root,
+            format,
+            0,
+            &mut files,
+        );
 
         let mut total_written = 0usize;
         for path in files {
@@ -277,12 +289,94 @@ pub fn matches_storage_format(path: &Path, format: StorageFormat) -> bool {
     }
 }
 
-fn collect_matching_files(dir: &Path, format: StorageFormat, depth: usize, out: &mut Vec<PathBuf>) {
+/// Checks whether a path should be ingested for a specific harness surface.
+pub fn should_ingest_path(surface_id: &str, path: &Path, format: StorageFormat) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if surface_id == "antigravity" && name == "transcript_full.jsonl" {
+        return false;
+    }
+    matches_storage_format(path, format)
+}
+
+fn parse_file_for_surface(
+    surface_id: &str,
+    adapter: &dyn tether_parsers::HarnessIngestAdapter,
+    path: &Path,
+    bytes: &[u8],
+    start_offset: u64,
+    start_seq: u64,
+) -> Result<tether_parsers::ParseBatch, ParseError> {
+    match surface_id {
+        "copilot-cli" => {
+            let checkpoints = path
+                .parent()
+                .map(|dir| dir.join("checkpoints").join("index.md"))
+                .and_then(|cp| fs::read(cp).ok());
+            tether_parsers::copilot_cli::parse_session(bytes, checkpoints.as_deref())
+        }
+        "command-code" => {
+            let meta_path = path.with_extension("meta.json");
+            let sidecar = fs::read(meta_path).ok().and_then(|meta_bytes| {
+                tether_parsers::command_code::parse_meta_json(&meta_bytes).ok()
+            });
+            tether_parsers::command_code::parse_bytes(
+                bytes,
+                start_offset,
+                start_seq,
+                sidecar.as_ref(),
+            )
+        }
+        _ => adapter.parse_bytes(bytes, start_offset, start_seq),
+    }
+}
+
+fn resolve_fallback_external_id(surface_id: &str, path: &Path, bytes: &[u8]) -> Option<String> {
+    match surface_id {
+        "antigravity" => extract_antigravity_conversation_id(path),
+        "codex" => extract_codex_session_meta_id(bytes),
+        _ => None,
+    }
+}
+
+fn extract_antigravity_conversation_id(path: &Path) -> Option<String> {
+    let parts: Vec<&str> = path
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    // Pattern: .../brain/<conversation-id>/.system_generated/logs/transcript.jsonl
+    let brain_pos = parts.iter().rposition(|seg| *seg == "brain")?;
+    let conv_id = *parts.get(brain_pos + 1)?;
+    (!conv_id.is_empty()).then(|| conv_id.to_string())
+}
+
+fn extract_codex_session_meta_id(bytes: &[u8]) -> Option<String> {
+    let first_line = bytes.split(|b| *b == b'\n').next()?;
+    let value: serde_json::Value = serde_json::from_slice(first_line).ok()?;
+    if value.get("type").and_then(serde_json::Value::as_str) != Some("session_meta") {
+        return None;
+    }
+    value
+        .get("payload")
+        .and_then(|p| p.get("id"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+}
+
+fn collect_matching_files(
+    surface_id: &str,
+    dir: &Path,
+    format: StorageFormat,
+    depth: usize,
+    out: &mut Vec<PathBuf>,
+) {
     if depth > MAX_SCAN_DEPTH {
         return;
     }
     if dir.is_file() {
-        if matches_storage_format(dir, format) {
+        if should_ingest_path(surface_id, dir, format) {
             out.push(dir.to_path_buf());
         }
         return;
@@ -293,8 +387,8 @@ fn collect_matching_files(dir: &Path, format: StorageFormat, depth: usize, out: 
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_matching_files(&path, format, depth + 1, out);
-        } else if matches_storage_format(&path, format) {
+            collect_matching_files(surface_id, &path, format, depth + 1, out);
+        } else if should_ingest_path(surface_id, &path, format) {
             out.push(path);
         }
     }

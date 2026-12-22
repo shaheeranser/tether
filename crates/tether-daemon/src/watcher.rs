@@ -9,8 +9,10 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use thiserror::Error;
 use tokio::sync::{mpsc, watch};
 
+use tether_parsers::ParserRegistry;
+
 use crate::config::WatchRootConfig;
-use crate::pipeline::{HEAD_REL_PATH, Pipeline};
+use crate::pipeline::{HEAD_REL_PATH, Pipeline, should_ingest_path};
 
 /// Upper bound on queued raw filesystem events before backpressure coalescing.
 const WATCH_EVENT_CHANNEL_CAPACITY: usize = 256;
@@ -48,6 +50,7 @@ pub async fn run_watcher(
     let (tx, mut rx) = mpsc::channel::<WatchEvent>(WATCH_EVENT_CHANNEL_CAPACITY);
     let roots_for_cb = watch_roots.clone();
     let ignored_suffixes = collect_ignored_suffixes(&pipeline);
+    let registry = ParserRegistry::with_defaults();
 
     let mut watcher = RecommendedWatcher::new(
         move |res: Result<Event, notify::Error>| {
@@ -59,9 +62,13 @@ pub async fn run_watcher(
                     continue;
                 }
                 if let Some(surface_id) = match_watch_root(&path, &roots_for_cb) {
+                    let Some(target_path) = resolve_watch_target(surface_id, &path, &registry)
+                    else {
+                        continue;
+                    };
                     let _ = tx.try_send(WatchEvent::TranscriptChanged {
                         surface_id: surface_id.to_string(),
-                        path,
+                        path: target_path,
                     });
                 } else {
                     let _ = tx.try_send(WatchEvent::WorktreeChanged);
@@ -173,6 +180,30 @@ fn match_watch_root<'a>(path: &Path, roots: &'a [WatchRootConfig]) -> Option<&'a
         .iter()
         .find(|root| path.starts_with(&root.root))
         .map(|root| root.surface_id.as_str())
+}
+
+fn resolve_watch_target(
+    surface_id: &str,
+    path: &Path,
+    registry: &ParserRegistry,
+) -> Option<PathBuf> {
+    let adapter = registry.get(surface_id)?;
+    let format = adapter.capability().format;
+    if should_ingest_path(surface_id, path, format) {
+        return Some(path.to_path_buf());
+    }
+    if surface_id == "copilot-cli"
+        && path.file_name().and_then(|n| n.to_str()) == Some("index.md")
+        && let Some(ws) = path
+            .parent()
+            .filter(|p| p.file_name().and_then(|n| n.to_str()) == Some("checkpoints"))
+            .and_then(Path::parent)
+            .map(|dir| dir.join("workspace.yaml"))
+        && ws.is_file()
+    {
+        return Some(ws);
+    }
+    None
 }
 
 fn collect_ignored_suffixes(pipeline: &Pipeline) -> Vec<PathBuf> {
