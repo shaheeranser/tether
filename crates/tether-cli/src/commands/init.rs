@@ -75,10 +75,21 @@ pub fn run_init(
         tracing::warn!(error = %err, "failed to register worktree with tetherd");
     }
 
+    let linked_session = if let Some(session_id) = &options.link_session_id {
+        let res = client.link(LinkParams {
+            session_id: session_id.clone(),
+            project_id: worktree.project_id.clone(),
+            worktree_path: Some(wt_root_str.clone()),
+        })?;
+        Some((res.session_id, res.linked))
+    } else {
+        None
+    };
+
     let mut daemon_synced = false;
     match client.head(HeadParams {
         project_path: None,
-        worktree_path: Some(wt_root_str.clone()),
+        worktree_path: Some(wt_root_str),
         branch: None,
     }) {
         Ok(head) => {
@@ -97,17 +108,6 @@ pub fn run_init(
         }
         Err(err) => return Err(CommandError::Client(err)),
     }
-
-    let linked_session = if let Some(session_id) = &options.link_session_id {
-        let res = client.link(LinkParams {
-            session_id: session_id.clone(),
-            project_id: worktree.project_id.clone(),
-            worktree_path: Some(wt_root_str),
-        })?;
-        Some((res.session_id, res.linked))
-    } else {
-        None
-    };
 
     Ok(InitReport {
         project_id: worktree.project_id,
