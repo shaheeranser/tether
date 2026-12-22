@@ -191,6 +191,9 @@ fn extract_response_item(
     };
 
     let content = extract_message_content(payload.get("content")?)?;
+    if is_codex_boilerplate(role, &content) {
+        return None;
+    }
     let seq = match record.get("ordinal").and_then(Value::as_u64) {
         Some(ordinal) => {
             *fallback_seq = (*fallback_seq).max(ordinal.saturating_add(1));
@@ -214,6 +217,25 @@ fn extract_response_item(
         files_touched: Vec::new(),
         timestamp,
     })
+}
+
+fn is_codex_boilerplate(role: Role, content: &str) -> bool {
+    let trimmed = content.trim_start();
+    if trimmed.starts_with("# Tether HEAD") {
+        return true;
+    }
+    if role == Role::System {
+        // Keep genuine interruption notices (<turn_aborted>), drop prompt/skill/role boilerplate.
+        return !trimmed.starts_with("<turn_aborted>");
+    }
+    if role == Role::User {
+        return trimmed.starts_with("<environment_context>")
+            || trimmed.starts_with("<permissions instructions>")
+            || trimmed.starts_with("<collaboration_mode>")
+            || trimmed.starts_with("<skills_instructions>")
+            || trimmed.starts_with("<AGENTS.md");
+    }
+    false
 }
 
 fn extract_message_content(content: &Value) -> Option<String> {
