@@ -176,17 +176,32 @@ fn detect_default_branch(worktree_root: &Path, current_branch: &str) -> String {
 }
 
 fn detect_merged_ancestors(worktree_root: &Path, current_branch: &str) -> Vec<String> {
+    let head_sha = run_git_checked(worktree_root, &["rev-parse", "HEAD"]).ok();
     let Ok(output) = run_git_raw(
         worktree_root,
-        &["branch", "--merged", "HEAD", "--format=%(refname:short)"],
+        &[
+            "branch",
+            "--merged",
+            "HEAD",
+            "--format=%(objectname) %(refname:short)",
+        ],
     ) else {
         return Vec::new();
     };
     output
         .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && *line != current_branch && !line.starts_with('('))
-        .map(str::to_string)
+        .filter_map(|line| {
+            let (sha, name) = line.trim().split_once(' ')?;
+            let name = name.trim();
+            if name.is_empty() || name == current_branch || name.starts_with('(') {
+                return None;
+            }
+            // Exclude freshly branched sibling worktrees sitting at the exact same commit as HEAD.
+            if head_sha.as_deref() == Some(sha.trim()) {
+                return None;
+            }
+            Some(name.to_string())
+        })
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
