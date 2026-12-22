@@ -52,6 +52,10 @@ pub fn run_init(
         applied_adapters.push(report);
     }
 
+    if let Some(home_dir) = home {
+        let _ = crate::adapters::register_claude_desktop_mcp(home_dir);
+    }
+
     let exclude_updated = ensure_info_exclude(&worktree.git_common_dir, &exclude_patterns)?;
 
     let wt_root_str = worktree.worktree_root.to_string_lossy().into_owned();

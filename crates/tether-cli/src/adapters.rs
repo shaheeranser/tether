@@ -469,6 +469,17 @@ impl AdapterRegistry {
             }
         }
 
+        if let Some(mcp_rel) = adapter.mcp_config_path
+            && !mcp_rel.starts_with("~/")
+            && mcp_rel.ends_with(".json")
+            && mcp_rel != "opencode.json"
+        {
+            let mcp_path = repo_root.join(mcp_rel);
+            if merge_mcp_server_json(&mcp_path)? {
+                changed_files.push(mcp_path);
+            }
+        }
+
         if adapter.tier == CapabilityTier::PushOnly {
             notes.push(format!(
                 "{}: PushOnly tier (no native MCP client support)",
@@ -566,6 +577,37 @@ fn write_json_object(path: &Path, map: &Map<String, Value>) -> Result<(), Adapte
         path: path.to_path_buf(),
         source,
     })
+}
+
+fn merge_mcp_server_json(path: &Path) -> Result<bool, AdapterError> {
+    let mut root = read_json_object(path)?;
+    let servers = ensure_object_field(&mut root, "mcpServers");
+    if servers.contains_key("tether") {
+        return Ok(false);
+    }
+    servers.insert(
+        "tether".to_string(),
+        json!({
+            "command": "tether",
+            "args": ["mcp"]
+        }),
+    );
+    write_json_object(path, &root)?;
+    Ok(true)
+}
+
+/// Registers `tether mcp` in Claude Desktop's config when its config dir exists (`OD-01`).
+pub fn register_claude_desktop_mcp(home: &Path) -> Result<Option<PathBuf>, AdapterError> {
+    let config_dir = home.join(".config").join("Claude");
+    if !config_dir.is_dir() {
+        return Ok(None);
+    }
+    let config_path = config_dir.join("claude_desktop_config.json");
+    if merge_mcp_server_json(&config_path)? {
+        Ok(Some(config_path))
+    } else {
+        Ok(None)
+    }
 }
 
 fn merge_settings_session_start(path: &Path, command: &str) -> Result<bool, AdapterError> {
@@ -846,7 +888,9 @@ mod tests {
 
         let claude = registry.get("claude-code").ok_or("missing claude-code")?;
         let first = registry.apply(claude, repo, InjectionMode::Auto)?;
-        assert_eq!(first.changed_files.len(), 1);
+        assert_eq!(first.changed_files.len(), 2);
+        let mcp_json: Value = serde_json::from_str(&fs::read_to_string(repo.join(".mcp.json"))?)?;
+        assert_eq!(mcp_json["mcpServers"]["tether"]["command"], "tether");
 
         let second = registry.apply(claude, repo, InjectionMode::Auto)?;
         assert!(second.changed_files.is_empty());
@@ -871,7 +915,10 @@ mod tests {
 
         let cursor = registry.get("cursor").ok_or("missing cursor")?;
         let report = registry.apply(cursor, repo, InjectionMode::Auto)?;
-        assert_eq!(report.changed_files.len(), 2);
+        assert_eq!(report.changed_files.len(), 3);
+        let cursor_mcp: Value =
+            serde_json::from_str(&fs::read_to_string(repo.join(".cursor/mcp.json"))?)?;
+        assert_eq!(cursor_mcp["mcpServers"]["tether"]["command"], "tether");
         assert_eq!(
             report.exclude_patterns,
             vec![".cursor/rules/tether-head.mdc".to_string()]
