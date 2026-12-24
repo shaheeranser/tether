@@ -3,10 +3,10 @@
 ## Current state
 
 Milestones **`M00` (`00-scaffolding`)** through **`M06` (`06-bridges`)**, plus
-all three integration & automated testing workstreams (**L1**, **L2**, **L3**),
-are implemented and passing `./scripts/check` (**85 Rust tests + 10 Node
-WebExtension tests = 95 passing**, zero Clippy warnings, zero runtime
-`.unwrap()`/`.expect()`, 6-crate DAG intact).
+all three integration & automated testing workstreams (**L1**, **L2**, **L3**)
+and **`v0.1.0` beta release packaging**, are implemented and passing
+`./scripts/check` (**91 Rust tests + 10 Node WebExtension tests = 101 passing**,
+zero Clippy warnings, zero runtime `.unwrap()`/`.expect()`, 6-crate DAG intact).
 
 ### Workstreams completed this session (`31d7ce1`..`bb8135f`)
 - **L1 — Rust E2E + P0/P1 fixes + `scripts/bench`:**
@@ -93,6 +93,22 @@ WebExtension tests = 95 passing**, zero Clippy warnings, zero runtime
     boilerplate, 3,403/3,600 chars) -> **Copilot CLI** started clean-slate with
     zero prompt hints, read `index.html`, created `style.css`/`app.js`/
     `test.mjs`, and passed `node --test test.mjs` (4/4).
+
+- **`v0.1.0` beta release installer & packaging (`c945510`..`808fbad`):**
+  - `c945510` — Added `install.sh` (modeled on `shaheeranser/watcher`,
+    targeting `v0.1.0` beta by default, SHA-256 `checksums.txt` verification,
+    atomic staging of `tether` + `tetherd` into `~/.local/bin`, `--service`
+    `systemd --user` setup, `--uninstall`, and `--purge`) and
+    `packaging/tetherd.service`.
+  - `b84551b` — Added `.github/workflows/release.yml` to build and publish
+    `tether_{linux,darwin}_{amd64,arm64}.tar.gz`, `tetherd.service`,
+    `install.sh`, and `checksums.txt` on `v*` tag pushes (`v0.1.0 (Beta)`).
+  - `e33afc3` — Added `crates/tether-cli/tests/install_script.rs` (6
+    integration tests verifying syntax, happy-path `v0.1.0` beta install,
+    checksum mismatch abort, OS/arch/404 handling, `--uninstall`/`--purge`,
+    and `--version latest --service`).
+  - `808fbad` — Updated `README.md` with `v0.1.0` beta badge/notice,
+    one-line `install.sh` instructions, and up-to-date CLI/daemon status.
 
 ## Remaining P2 verification items
 
