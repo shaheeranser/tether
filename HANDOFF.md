@@ -94,7 +94,7 @@ zero Clippy warnings, zero runtime `.unwrap()`/`.expect()`, 6-crate DAG intact).
     zero prompt hints, read `index.html`, created `style.css`/`app.js`/
     `test.mjs`, and passed `node --test test.mjs` (4/4).
 
-- **`v0.1.0` beta release installer & packaging (`c945510`..`808fbad`):**
+- **`v0.1.0` beta release installer, packaging & docs (`c945510`..`7280e33`, tag `v0.1.0`):**
   - `c945510` — Added `install.sh` (modeled on `shaheeranser/watcher`,
     targeting `v0.1.0` beta by default, SHA-256 `checksums.txt` verification,
     atomic staging of `tether` + `tetherd` into `~/.local/bin`, `--service`
@@ -107,8 +107,12 @@ zero Clippy warnings, zero runtime `.unwrap()`/`.expect()`, 6-crate DAG intact).
     integration tests verifying syntax, happy-path `v0.1.0` beta install,
     checksum mismatch abort, OS/arch/404 handling, `--uninstall`/`--purge`,
     and `--version latest --service`).
-  - `808fbad` — Updated `README.md` with `v0.1.0` beta badge/notice,
-    one-line `install.sh` instructions, and up-to-date CLI/daemon status.
+  - `808fbad`, `c721783` — Updated `README.md` for `v0.1.0` beta, clarified
+    `tetherd` vs `tether mcp` and GUI client `PATH` handling, and pushed
+    annotated tag `v0.1.0`.
+  - `f538bbd`, `7280e33` — Moved detailed CLI/MCP/daemon reference and beta
+    status into `docs/usage.md` and `docs/beta-status.md`, trimming `README.md`
+    to a 107-line outcome-focused overview.
 
 ## Remaining P2 verification items
 
