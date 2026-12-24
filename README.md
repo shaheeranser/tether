@@ -1,14 +1,19 @@
 # Tether
 
+[![Release: v0.1.0 Beta](https://img.shields.io/badge/release-v0.1.0--beta-f59e0b.svg)](https://github.com/shaheeranser/tether/releases/tag/v0.1.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Tether** (`tether` CLI + `tetherd` background daemon) is a lightweight,
 local-first Rust context engine that acts as a single source of truth for
 project context across disconnected web/desktop AI chats and local coding
 harnesses.
 
-> **Status:** Core workspace (`M00`–`M06`) implemented and green under
-> `./scripts/check` (78 Rust tests + 10 WebExtension tests), **not yet
-> production-complete** — several end-to-end daemon/CLI integration gaps remain
-> before v1.0 (see [Current status & known gaps](#current-status--known-gaps)).
+> **Beta build (`v0.1.0`):** Tether `0.1.0` is an early **beta** release. The
+> core workspace (`M00`–`M06`), local harness ingestion/injection adapters, and
+> read-only MCP server are implemented and passing `./scripts/check` (91 Rust
+> tests + 10 WebExtension tests), with live Turn-1 injection and branch-lineage
+> isolation verified across 6 coding harnesses. Expect rough edges before
+> `v1.0` — see [Beta status & known limitations](#beta-status--known-limitations).
 
 ## Why Tether
 
@@ -23,8 +28,8 @@ harnesses.
 
 - **Strictly passive capture:** Agents never call MCP write tools to save
   checkpoints or notes. `tetherd` captures out-of-band by watching local
-  harness logs, watching git state, and accepting localhost `POST /ingest`
-  payloads.
+  harness logs/SQLite stores, watching git state, and accepting localhost
+  `POST /ingest` payloads.
 - **Read-only MCP interface:** `tether mcp` exposes only `tether_search` and
   `tether_get_turns`.
 - **Lightweight & deterministic:** Zero local LLMs, zero neural embedding
@@ -37,41 +42,55 @@ harnesses.
   are excluded via `<git-common-dir>/info/exclude` without modifying tracked
   `.gitignore` files.
 
-## Prerequisites
+## Install (`v0.1.0` Beta)
 
-- **OS:** Linux or macOS (Unix domain sockets and `/dev/urandom` token generation)
-- **Rust:** 1.88+ (workspace uses Rust Edition 2024 and let-chains; SQLite is
-  bundled via `rusqlite`, so no system `libsqlite3` is required)
-- **Git:** available on `$PATH`
-- **Node.js (optional):** 18+ to run offline WebExtension tests under
-  `bridges/browser-ext/`
-
-## Build & install
-
-Build both binaries (`tetherd` and `tether`) from the workspace root:
+Linux or macOS (`amd64` / `arm64`) — no Rust toolchain, compiler, or build step:
 
 ```sh
-cargo build --release
+curl -fsSL https://github.com/shaheeranser/tether/releases/download/v0.1.0/install.sh | bash
 ```
 
-Binaries are written to `target/release/tetherd` and `target/release/tether`.
-To install them onto your Cargo `PATH` (`~/.cargo/bin`):
+The installer verifies the release archive against the published SHA-256
+`checksums.txt`, installs both `tether` and `tetherd` into `~/.local/bin` (no
+`sudo` required), and adds `~/.local/bin` to `PATH` in `~/.profile` if needed.
+Use `tether --version` and `tetherd --version` to report the installed version
+when filing a bug report.
 
-```sh
-cargo install --path crates/tether-daemon
-cargo install --path crates/tether-cli
-```
+### Installer options
+
+- **Install and enable the `systemd --user` service (Linux):**
+  ```sh
+  curl -fsSL https://github.com/shaheeranser/tether/releases/download/v0.1.0/install.sh | bash -s -- --service
+  ```
+- **System-wide or custom bin directory:** set `TETHER_INSTALL_DIR` (or pass
+  `--dir`):
+  ```sh
+  TETHER_INSTALL_DIR=/usr/local/bin curl -fsSL https://github.com/shaheeranser/tether/releases/download/v0.1.0/install.sh | sudo bash
+  ```
+- **Select a specific tag or `latest`:** set `TETHER_VERSION` (or pass
+  `--version <TAG>`).
+- **Uninstall:** removes `tether`, `tetherd`, the `systemd --user` unit, and
+  the `PATH` block while leaving `~/.config/tether` and
+  `~/.local/share/tether` intact (add `--purge` to also remove config and the
+  SQLite database):
+  ```sh
+  curl -fsSL https://github.com/shaheeranser/tether/releases/download/v0.1.0/install.sh | bash -s -- --uninstall
+  ```
 
 ## Quick start
 
 ### 1. Start the background daemon (`tetherd`)
 
-Pass `--worktree <PATH>` (repeatable) for each git repository or worktree you
-want `tetherd` to track and continuously compile `.tether/HEAD.md` for:
+Run `tetherd` in the background (or via `systemd --user` below):
 
 ```sh
-tetherd --worktree /path/to/your-repo
+tetherd
 ```
+
+Repositories initialized with `tether init` register themselves dynamically
+with `tetherd` (persisted in `~/.config/tether/worktrees.json`). You can also
+pass `--worktree <PATH>` (repeatable) at startup to track specific worktrees
+explicitly.
 
 On startup, `tetherd`:
 - Creates/opens the global SQLite WAL + FTS5 database at
@@ -83,17 +102,17 @@ On startup, `tetherd`:
   `~/.config/tether/ingest.token`).
 - Starts the localhost-only HTTP server on `http://127.0.0.1:7337`
   (`GET /health`, bearer-authenticated `POST /ingest`).
-- Scans default local harness log roots (`~/.claude/projects`,
-  `~/.codex/sessions`, `~/.commandcode/projects`,
+- Scans default local harness stores (`~/.claude/projects`,
+  `~/.codex/sessions` + `~/.codex/state_5.sqlite`,
+  `~/.local/share/opencode/opencode.db`, `~/.commandcode/projects`,
   `~/.gemini/antigravity/brain`, `~/.copilot/session-state`) and writes
-  `.tether/HEAD.md` atomically in each configured `--worktree`.
+  `.tether/HEAD.md` plus configured rule projections atomically.
 
 Useful `tetherd` flags:
 
 ```sh
 tetherd \
   --worktree /path/to/repo-a \
-  --worktree /path/to/repo-b-worktree \
   --http-port 7337 \
   --debounce-ms 300 \
   --db ~/.local/share/tether/tether.db \
@@ -108,30 +127,26 @@ or `SIGTERM`.
 
 #### Optional: run `tetherd` as a `systemd --user` service (Linux)
 
-> Note: `tether daemon install` (`OD-07`) is not yet implemented in the CLI.
-> Generate and install the unit template manually:
+If you did not pass `--service` to `install.sh`, install the user unit via the
+CLI:
 
 ```sh
-mkdir -p ~/.config/systemd/user
-tetherd --print-systemd-unit > ~/.config/systemd/user/tetherd.service
-```
-
-Edit `~/.config/systemd/user/tetherd.service` and append `--worktree /path/to/repo`
-to `ExecStart=` for every repository you want continuously compiled, then
-enable it:
-
-```sh
+tether daemon install
 systemctl --user daemon-reload
 systemctl --user enable --now tetherd.service
 journalctl --user -u tetherd.service -f
 ```
+
+(Use `tetherd --print-systemd-unit` to inspect the unit template without
+writing it.)
 
 ### 2. Initialize a git repository (`tether init`)
 
 From inside a git repository or worktree:
 
 ```sh
-# Auto-detect installed harnesses and configure turn-1 enforcement + info/exclude
+# Auto-detect installed harnesses, configure turn-1 enforcement + info/exclude,
+# register the worktree with tetherd, and refresh .tether/HEAD.md
 tether init
 
 # Or target specific harnesses and injection modes (auto | hook-only | rule-only | both)
@@ -147,20 +162,27 @@ Supported `--harness` IDs: `claude-code`, `codex`, `opencode`, `command-code`,
 `aider`.
 
 `tether init` updates `<git-common-dir>/info/exclude` (never tracked
-`.gitignore`), writes harness hook configs and/or rule projection files, and
-performs an immediate `.tether/HEAD.md` sync if `tetherd` is running.
+`.gitignore`), writes harness hook configs and/or always-on rule projections,
+registers repo-local JSON MCP configs (plus Claude Desktop when
+`~/.config/Claude` is present), registers the worktree and its projections with
+`tetherd`, and performs an immediate `.tether/HEAD.md` sync if `tetherd` is
+running.
 
-### 3. Inspect status, render `HEAD.md`, and link web sessions
+### 3. Inspect status, list sessions, render `HEAD.md`, and link web chats
 
 ```sh
 # Show daemon online/offline status, index counts, active branch, and detected harnesses
 tether status
 
-# Print current branch's compiled HEAD.md (falls back to .tether/HEAD.md on disk if tetherd is offline)
+# List indexed sessions (use --unlinked to find pre-repo web brainstorms to link)
+tether sessions --unlinked --limit 20
+
+# Print current branch's compiled HEAD.md (falls back to .tether/HEAD.md on disk if offline)
 tether head
 
 # Emit harness-specific hook JSON envelopes on stdout
 tether head --format claude    # {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}
+tether head --format codex     # Codex SessionStart JSON envelope
 tether head --format copilot   # {"additionalContext":"..."}
 tether head --format gemini    # {"additionalContext":"..."}
 tether head --format cursor    # {"additionalContext":"..."}
@@ -174,19 +196,20 @@ tether link chatgpt-web:<conversation-id>
 Global flags available on every `tether` subcommand: `--socket <PATH>` and
 `--path <DIR>`.
 
-### 4. Connect read-only MCP (`tether mcp`) to your harnesses
+### 4. Connect read-only MCP (`tether mcp`)
 
 `tether mcp` runs a stateless stdio MCP server exposing **only**
 `tether_search` and `tether_get_turns`.
 
-> Note: `tether init` automatically writes MCP config for OpenCode
-> (`opencode.json`). For other harnesses (Claude Code `.mcp.json`, Claude
-> Desktop `~/.config/Claude/claude_desktop_config.json`, Cursor
-> `.cursor/mcp.json`, Antigravity `~/.gemini/config/mcp_config.json`, Copilot
-> `~/.copilot/mcp-config.json`), register `tether mcp` manually:
+`tether init` automatically registers `tether mcp` in repo-local JSON configs
+(`.mcp.json`, `opencode.json`, `.commandcode/mcp.json`, `.cursor/mcp.json`,
+`.kiro/settings/mcp.json`, `.gemini/settings.json`, `.cline/mcp.json`) and in
+Claude Desktop (`~/.config/Claude/claude_desktop_config.json`) when detected.
+For user-global configs (`~/.codex/config.toml`,
+`~/.gemini/config/mcp_config.json`, `~/.copilot/mcp-config.json`,
+`~/.codeium/windsurf/mcp_config.json`), register `tether mcp` manually:
 
-JSON (`mcpServers` schema — Claude Code, Claude Desktop, Cursor, Antigravity,
-Gemini CLI, Cline, Kiro, Windsurf):
+JSON (`mcpServers` schema):
 
 ```json
 {
@@ -216,6 +239,42 @@ capture chats from `chatgpt.com`, `claude.ai`, and `gemini.google.com` into
 and Firefox setup steps, token configuration, and per-conversation pause
 controls.
 
+### 6. Try the interrupted-handoff demo
+
+Run the self-contained demo showing web brainstorm -> interrupted harness ->
+sibling collision warning -> clean-slate pickup in a second harness (see
+[`demo/README.md`](demo/README.md)):
+
+```sh
+./scripts/demo          # deterministic offline run
+./scripts/demo --live   # live fresh-session pickup via copilot -p
+```
+
+## Build from source
+
+### Prerequisites
+
+- **OS:** Linux or macOS (Unix domain sockets and `/dev/urandom` token generation)
+- **Rust:** 1.88+ (workspace uses Rust Edition 2024 and let-chains; SQLite is
+  bundled via `rusqlite`, so no system `libsqlite3` is required)
+- **Git:** available on `$PATH`
+- **Node.js (optional):** 18+ to run offline WebExtension tests under
+  `bridges/browser-ext/`
+
+### Compile & install
+
+```sh
+cargo build --release
+```
+
+Binaries are written to `target/release/tetherd` and `target/release/tether`.
+To install them onto `~/.cargo/bin`:
+
+```sh
+cargo install --path crates/tether-daemon
+cargo install --path crates/tether-cli
+```
+
 ## Architecture
 
 6-crate one-way Cargo workspace ([`specs/architecture.md`](specs/architecture.md)):
@@ -225,60 +284,45 @@ controls.
 - `crates/tether-parsers` — Stateless vendor log/export converters backed by
   sanitized regression fixtures in `fixtures/transcripts/`.
 - `crates/tether-store` — Embedded SQLite (`bundled`, WAL + FTS5), idempotent
-  ingest cursors, branch-lineage filtering, and sibling worktree collision
-  leases (the only crate importing `rusqlite`).
+  ingest cursors, branch-lineage filtering, sibling worktree collision leases,
+  and read-only external SQLite readers (`opencode.db`, Codex `state_5.sqlite`;
+  the only crate importing `rusqlite`).
 - `crates/tether-compiler` — Pure deterministic `.tether/HEAD.md` and rule
   projection renderer.
 - `crates/tether-daemon` (`tetherd`) — `tokio`, `notify` watchers, debounced
   atomic writes, `0600` UDS RPC, and localhost `axum` `/ingest`.
-- `crates/tether-cli` (`tether`) — Thin CLI (`init`, `link`, `head`, `status`)
-  and stateless `tether mcp` stdio shim.
+- `crates/tether-cli` (`tether`) — Thin CLI (`init`, `link`, `head`, `status`,
+  `sessions`, `daemon install`) and stateless `tether mcp` stdio shim.
 - `bridges/browser-ext/` — Manifest V3 WebExtension (Chromium & Firefox)
   posting ChatGPT, Claude, and Gemini Web turns to `127.0.0.1` `/ingest`.
 
-## Current status & known gaps
+## Beta status & known limitations
 
-All 7 planned milestones (`M00`–`M06`) are implemented and pass `./scripts/check`
-(78 Rust tests + 10 WebExtension tests), and all core architectural invariants
-hold. However, an end-to-end audit against the specs identified the following
-gaps remaining before v1.0 daily-driver completeness:
+Tether `v0.1.0` is a **beta** build. All 7 planned milestones (`M00`–`M06`) and
+core end-to-end integration workstreams are implemented and passing
+`./scripts/check` (**91 Rust tests + 10 WebExtension tests = 101 passing**),
+live Turn-1 injection + branch isolation are verified across 6 harnesses
+(Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Command Code,
+Antigravity), and an isolated release 100k-turn benchmark measured
+`idle_rss_mib=8.19` (< 25 MiB), `head_uds_p95_ms=7.85` (< 15 ms), and
+`search_100k_p95_ms=0.24` (< 25 ms).
 
-- **Dynamic worktree & rule-projection registration (`M04-R3`, `M05-R1`):**
-  `tether init` does not yet persist registered repositories or enabled rule
-  projections to `tetherd`. `tetherd` currently requires `--worktree <PATH>`
-  flags at startup and initializes `projections` to empty, so rule-projection
-  files created by `tether init` (Antigravity, Cursor, Kiro, Copilot, Cline,
-  Windsurf) remain static placeholders until projection config is wired into
-  `tetherd`.
-- **SQLite-backed harness readers (`OD-04`, `OD-05`, `M02-R6`):**
-  `tether-parsers::opencode` converts OpenCode v1/v2 row dumps, but
-  `tether-store` / `tetherd` do not yet read `~/.local/share/opencode/opencode.db`
-  or enrich Codex sessions from `~/.codex/state_5.sqlite`.
-- **Live local transcript pipeline edge cases:**
-  - Antigravity `transcript.jsonl` files currently fall back to the filename
-    stem (`"transcript"`) rather than extracting `<conversation-id>` from the
-    parent directory path, causing multiple Antigravity sessions to collide.
-  - Copilot CLI (`checkpoints/index.md`) and Command Code (`.meta.json`)
-    sidecar files are parsed in unit tests but not yet loaded alongside
-    primary files by `tetherd`'s watcher pipeline.
-  - Incremental tailing of Codex `.jsonl` files past byte offset 0 can fall
-    back to the filename stem instead of reusing the line-1 `session_meta` ID.
-- **CLI ergonomics & MCP auto-registration (`OD-01`, `OD-07`):**
-  - `tether daemon install` (`OD-07`) is not yet implemented (use
-    `tetherd --print-systemd-unit` manually).
-  - Automatic MCP registration in `tether init` is only implemented for
-    OpenCode; other harnesses and Claude Desktop (`OD-01`) require manual MCP
-    configuration.
-  - `tether link` / `tether init --link` requires the target repository to
-    already exist in `tetherd`'s `projects` table (start `tetherd --worktree
-    <repo>` first), and there is no `tether sessions` command yet to list
-    unlinked session IDs.
-- **Unverified budgets & live web DOM selectors:**
-  - Resource/latency budgets in `specs/architecture.md` §8 (idle RSS < 25 MiB,
-    100k-turn FTS5 search p95 < 25 ms, warm UDS `tether head` p95 < 15 ms) have
-    not yet been benchmarked.
-  - `bridges/browser-ext/` DOM adapters are verified against offline fixtures
-    only, not live `chatgpt.com`, `claude.ai`, or `gemini.google.com` sessions.
+Known beta limitations remaining before `v1.0`:
+
+- **WebExtension live DOM selectors:** `bridges/browser-ext/` passes offline
+  unit tests and mock-ingest E2E (`tests/e2e-optics/run_ci.py`), but selectors
+  against live `chatgpt.com`, `claude.ai`, and `gemini.google.com` markup have
+  not yet been verified in a live browser session and may require updates when
+  upstream site DOM changes.
+- **macOS background supervision:** `install.sh --service` and
+  `tether daemon install` configure `systemd --user` on Linux; macOS `launchd`
+  plist generation is not yet automated (start `tetherd` directly or via your
+  preferred supervisor).
+- **Hook CLI startup latency:** Release benchmark measured
+  `hook_cli_p95_ms=10.63 ms` (just above the `< 10 ms` target in
+  `specs/architecture.md` §8; warm UDS `tether head` is `7.85 ms`).
+- **Beta ergonomics:** CLI flags, projection formats, and parser edge cases may
+  evolve as beta feedback arrives before `v1.0`.
 
 ## Documentation
 
@@ -293,6 +337,7 @@ gaps remaining before v1.0 daily-driver completeness:
   choices (`OD-01`–`OD-07`).
 - [`bridges/browser-ext/README.md`](bridges/browser-ext/README.md) — Web chat
   bridge setup and testing.
+- [`demo/README.md`](demo/README.md) — Reproducible interrupted-handoff demo.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`SECURITY.md`](SECURITY.md) —
   Contribution workflow and security reporting.
 
