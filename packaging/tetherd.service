@@ -1,0 +1,14 @@
+[Unit]
+Description=Tether local context engine daemon
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/tetherd
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
