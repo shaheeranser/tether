@@ -81,7 +81,9 @@ when filing a bug report.
 
 ### 1. Start the background daemon (`tetherd`)
 
-Run `tetherd` in the background (or via `systemd --user` below):
+Run `tetherd` in the background (or via `systemd --user` below). Note that
+`tetherd` is the out-of-band background daemon, **not** an MCP stdio server —
+MCP clients should always launch `tether mcp` (step 4), never `tetherd`.
 
 ```sh
 tetherd
@@ -198,8 +200,14 @@ Global flags available on every `tether` subcommand: `--socket <PATH>` and
 
 ### 4. Connect read-only MCP (`tether mcp`)
 
-`tether mcp` runs a stateless stdio MCP server exposing **only**
-`tether_search` and `tether_get_turns`.
+`tether mcp` runs a stateless stdio MCP server exposing **only** two read-only
+lookup tools (no write, delete, or checkpoint tools exist):
+
+- `tether_search(query, project_path?, branch?, surface?, limit?)` — BM25
+  full-text search across branch-visible session turns.
+- `tether_get_turns(session_id, start_seq?, end_seq?, limit?)` — bounded,
+  ordered turns for a specific session ID from `.tether/HEAD.md` or
+  `tether_search`.
 
 `tether init` automatically registers `tether mcp` in repo-local JSON configs
 (`.mcp.json`, `opencode.json`, `.commandcode/mcp.json`, `.cursor/mcp.json`,
@@ -221,6 +229,13 @@ JSON (`mcpServers` schema):
   }
 }
 ```
+
+> **GUI MCP clients (`PATH` tip):** Desktop apps launched from a GUI (Claude
+> Desktop, Cursor, LobeHub Desktop) often do not source `~/.profile` and may
+> not have `~/.local/bin` on their inherited `PATH`. If a GUI client reports
+> `tether` not found, either set `"command"` to the full path returned by
+> `command -v tether` or install into `/usr/local/bin` via
+> `TETHER_INSTALL_DIR=/usr/local/bin`.
 
 TOML (`~/.codex/config.toml` — Codex CLI):
 
